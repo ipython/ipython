@@ -328,6 +328,26 @@ Any input line beginning with a ``!`` character is passed verbatim (minus
 the ``!``, of course) to the underlying operating system. For example,
 typing ``!ls`` will run 'ls' in the current directory.
 
+By default, a non-zero exit status from a ``!`` command does not raise an
+exception. The exit status is stored in ``_exit_code`` instead. The same
+is true when you capture output with ``!!cmd`` or ``result = !cmd``.
+
+To raise :exc:`subprocess.CalledProcessError` when a ``!`` or ``!!`` command
+fails, set
+:std:configtrait:`system_raise_on_error <InteractiveShell.system_raise_on_error>`
+to ``True``. In a running session::
+
+    %config InteractiveShell.system_raise_on_error = True
+    !false  # raises CalledProcessError
+
+Or in an IPython configuration file::
+
+    c.InteractiveShell.system_raise_on_error = True
+
+``%%script`` magics are separate. They raise on a non-zero exit status by
+default, and you can turn that off with ``--no-raise-error``. They do not
+use ``system_raise_on_error``.
+
 .. _manual_capture:
 
 Manual capture of command output and magic output
