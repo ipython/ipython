@@ -2004,7 +2004,7 @@ class InteractiveShell(SingletonConfigurable):
         self.configurables.append(self.history_manager)
         self._tee_lock = threading.Lock()
         self._tee_streams = {}
-        self._tee_execution_count = ContextVar(
+        self._tee_execution_count: ContextVar[int | None] = ContextVar(
             f"ipython_tee_execution_count_{id(self)}", default=None
         )
 
@@ -3162,7 +3162,9 @@ class InteractiveShell(SingletonConfigurable):
             warn('Unknown failure executing module: <%s>' % mod_name)
 
     @contextmanager
-    def _tee(self, channel: Literal["stdout", "stderr"], execution_count: int | None = -1):
+    def _tee(
+        self, channel: Literal["stdout", "stderr"], execution_count: int | None = -1
+    ):
         """Capture output of a given standard stream and store it in history.
 
         Uses patching of write method for maximal compatibility,
@@ -3532,8 +3534,13 @@ class InteractiveShell(SingletonConfigurable):
                     except IndentationError as e:
                         self.showindentationerror()
                         return error_before_exec(e)
-                    except (OverflowError, SyntaxError, ValueError, TypeError,
-                            MemoryError) as e:
+                    except (
+                        OverflowError,
+                        SyntaxError,
+                        ValueError,
+                        TypeError,
+                        MemoryError,
+                    ) as e:
                         self.showsyntaxerror()
                         return error_before_exec(e)
 
@@ -3551,9 +3558,13 @@ class InteractiveShell(SingletonConfigurable):
                     # Execute the user code
                     interactivity = "none" if silent else self.ast_node_interactivity
 
-
-                    has_raised = await self.run_ast_nodes(code_ast.body, cell_name,
-                           interactivity=interactivity, compiler=compiler, result=result)
+                    has_raised = await self.run_ast_nodes(
+                        code_ast.body,
+                        cell_name,
+                        interactivity=interactivity,
+                        compiler=compiler,
+                        result=result,
+                    )
 
                     self.last_execution_succeeded = not has_raised
                     self.last_execution_result = result
@@ -3569,9 +3580,9 @@ class InteractiveShell(SingletonConfigurable):
                 self.history_manager.store_output(execution_count)
                 if result.error_in_exec:
                     # Store formatted traceback and error details
-                    self.history_manager.exceptions[
-                        execution_count
-                    ] = self._format_exception_for_storage(result.error_in_exec)
+                    self.history_manager.exceptions[execution_count] = (
+                        self._format_exception_for_storage(result.error_in_exec)
+                    )
 
         return result
 
