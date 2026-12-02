@@ -1473,3 +1473,61 @@ class TestCellMeta(unittest.TestCase):
             # remove post-exec
             ip.events.unregister("pre_run_cell", pre_explicit)
             ip.events.unregister("post_run_cell", post_explicit)
+
+
+def test_tee_overlapping_threads_no_leak():
+    """Overlapping _tee contexts in different threads must not leak capture (#15490)."""
+    import io
+    import threading
+    from unittest.mock import patch
+
+    fake_stdout = io.StringIO()
+    orig_write = fake_stdout.write
+
+    started_1 = threading.Event()
+    started_2 = threading.Event()
+    finished_1 = threading.Event()
+
+    with patch.object(sys, "stdout", fake_stdout):
+        cell1_count = ip.execution_count
+
+        def run_first():
+            with ip._tee(channel="stdout", execution_count=cell1_count):
+                started_1.set()
+                assert started_2.wait(timeout=5)
+                print("cell 1")
+            finished_1.set()
+
+        def run_second():
+            assert started_1.wait(timeout=5)
+            with ip._tee(channel="stdout", execution_count=None):
+                started_2.set()
+                assert finished_1.wait(timeout=5)
+                print("subshell")
+
+        t1 = threading.Thread(target=run_first)
+        t2 = threading.Thread(target=run_second)
+        t1.start()
+        t2.start()
+        t1.join(timeout=5)
+        t2.join(timeout=5)
+
+        assert fake_stdout.write == orig_write
+        print("after both")
+
+    outputs = ip.history_manager.outputs.get(cell1_count, [])
+    captured = "".join("".join(o.bundle.get("stream", [])) for o in outputs)
+    assert captured == "cell 1\n"
+
+
+@pytest.mark.asyncio
+async def test_tee_run_cell_async_captures_output():
+    """Top-level await cells run via run_cell_async capture output (#15490)."""
+    raw_cell = "import asyncio\nawait asyncio.sleep(0)\nprint('async cell')"
+    transformed = ip.transform_cell(raw_cell)
+    result = await ip.run_cell_async(
+        raw_cell, store_history=True, transformed_cell=transformed
+    )
+    outputs = ip.history_manager.outputs.get(result.execution_count, [])
+    captured = "".join("".join(o.bundle.get("stream", [])) for o in outputs)
+    assert "async cell\n" in captured
