@@ -1279,11 +1279,12 @@ class HistorySavingThread(threading.Thread):
                 with hold(self.history_manager) as hm:
                     if hm() is None:
                         self._stop_now = True
+                    else:
+                        self.save_flag.clear()
+                        if self.db is not None:
+                            hm().writeout_cache(self.db)  # type: ignore [union-attr]
                     if self._stop_now:
                         return
-                    self.save_flag.clear()
-                    if hm() is not None and self.db is not None:
-                        hm().writeout_cache(self.db)  # type: ignore [union-attr]
 
         except Exception as e:
             print(
