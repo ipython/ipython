@@ -303,6 +303,41 @@ def test_reload_class_attributes(autoreload_fixture):
             autoreload_fixture.shell.run_code(f"{object_name}.toto")
 
 
+def test_rebind_does_not_overwrite_previous_function(autoreload_fixture):
+    autoreload_fixture.shell.magic_autoreload("2")
+    mod_name, mod_fn = autoreload_fixture.new_module(
+        """
+        def foo():
+            return "foo"
+
+        def bar():
+            return "bar"
+
+        f = foo
+        """
+    )
+    autoreload_fixture.shell.run_code(f"from {mod_name} import f, foo, bar")
+    assert autoreload_fixture.shell.ns["foo"]() == "foo"
+
+    autoreload_fixture.write_file(
+        mod_fn,
+        """
+        def foo():
+            return "foo"
+
+        def bar():
+            return "bar"
+
+        f = bar
+        """,
+    )
+    autoreload_fixture.shell.run_code("pass")
+
+    assert sys.modules[mod_name].f() == "bar"
+    assert autoreload_fixture.shell.ns["foo"]() == "foo"
+    assert autoreload_fixture.shell.ns["bar"]() == "bar"
+
+
 @skipif_not_numpy
 def test_comparing_numpy_structures(autoreload_fixture):
     autoreload_fixture.shell.magic_autoreload("2")

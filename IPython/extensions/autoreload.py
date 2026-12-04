@@ -362,6 +362,12 @@ func_attrs = [
 
 def update_function(old, new):
     """Upgrade the code object of a function"""
+    # A global can be rebound to a different function. Copying that function
+    # onto the previous object overwrites the function that still has its own name.
+    if getattr(old, "__module__", None) != getattr(new, "__module__", None) or getattr(
+        old, "__qualname__", None
+    ) != getattr(new, "__qualname__", None):
+        return
     for name in func_attrs:
         try:
             setattr(old, name, getattr(new, name))
