@@ -3383,27 +3383,25 @@ class IPCompleter(Completer):
     def custom_completer_matcher(self, context: CompletionContext) -> SimpleMatcherResult:
         """Dispatch custom completer.
 
-        If a match is found, suppresses all other matchers except for Jedi.
+        If a match is found, suppresses all other matchers except for Jedi,
+        unless a magic command completer produced the match.
         """
-        matches = self.dispatch_custom_completer(context.token) or []
+        matches, is_magic = self._dispatch_custom_completer(context.token)
         result = _convert_matcher_v1_result_to_v2(
-            matches, type=_UNKNOWN_TYPE, suppress_if_matches=True
+            matches or [], type=_UNKNOWN_TYPE, suppress_if_matches=True
         )
         result["ordered"] = True
-        result["do_not_suppress"] = {_get_matcher_id(self._jedi_matcher)}
+        if not is_magic:
+            result["do_not_suppress"] = {_get_matcher_id(self._jedi_matcher)}
         return result
 
-    def dispatch_custom_completer(self, text: str) -> list[str] | None:
-        """
-        .. deprecated:: 8.6
-            You can use :meth:`custom_completer_matcher` instead.
-        """
+    def _dispatch_custom_completer(self, text: str) -> tuple[list[str] | None, bool]:
         if not self.custom_completers:
-            return
+            return None, False
 
         line = self.line_buffer
         if not line.strip():
-            return None
+            return None, False
 
         # Create a little structure to pass all the relevant information about
         # the current completion to any custom completer.
@@ -3416,24 +3414,31 @@ class IPCompleter(Completer):
 
         # for foo etc, try also to find completer for %foo
         if not cmd.startswith(self.magic_escape):
-            try_magic = self.custom_completers.s_matches(
-                self.magic_escape + cmd)
+            try_magic = list(self.custom_completers.s_matches(
+                self.magic_escape + cmd))
         else:
             try_magic = []
 
-        for c in itertools.chain(self.custom_completers.s_matches(cmd),
-                 try_magic,
-                 self.custom_completers.flat_matches(self.text_until_cursor)):
+        cmd_matches = list(self.custom_completers.s_matches(cmd))
+        flat_matches = list(self.custom_completers.flat_matches(self.text_until_cursor))
+        magic_cmd_prefix = cmd.startswith(self.magic_escape)
+        completers = [
+            *((c, magic_cmd_prefix) for c in cmd_matches),
+            *((c, True) for c in try_magic),
+            *((c, False) for c in flat_matches),
+        ]
+
+        for c, is_magic in completers:
             try:
                 res = c(event)
                 if res:
                     # first, try case sensitive match
                     withcase = [r for r in res if r.startswith(text)]
                     if withcase:
-                        return withcase
+                        return withcase, is_magic
                     # if none, then case insensitive ones are ok too
                     text_low = text.lower()
-                    return [r for r in res if r.lower().startswith(text_low)]
+                    return [r for r in res if r.lower().startswith(text_low)], is_magic
             except TryNext:
                 pass
             except KeyboardInterrupt:
@@ -3443,7 +3448,15 @@ class IPCompleter(Completer):
                 """
                 break
 
-        return None
+        return None, False
+
+    def dispatch_custom_completer(self, text: str) -> list[str] | None:
+        """
+        .. deprecated:: 8.6
+            You can use :meth:`custom_completer_matcher` instead.
+        """
+        matches, _ = self._dispatch_custom_completer(text)
+        return matches
 
     def completions(self, text: str, offset: int)->Iterator[Completion]:
         """

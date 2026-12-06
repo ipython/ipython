@@ -1983,6 +1983,27 @@ def test_percent_symbol_restrict_to_magic_completions():
         for c in completions:
             assert c.text[0] == "%"
 
+
+def test_cd_dir_stack_completer_suppresses_jedi():
+    ip = get_ipython()
+    completer = ip.Completer
+    orig_dh = list(ip.user_ns.get("_dh", []))
+    ip.user_ns["_dh"] = ["/tmp", "/var"]
+    try:
+        with provisionalcompleter():
+            orig_jedi = completer.use_jedi
+            completer.use_jedi = True
+            try:
+                for text in ("cd -", "%cd -"):
+                    completions = [
+                        c.text for c in completer.completions(text, len(text))
+                    ]
+                    assert completions == ["-0 [/tmp]", "-1 [/var]"]
+            finally:
+                completer.use_jedi = orig_jedi
+    finally:
+        ip.user_ns["_dh"] = orig_dh
+
 def test_fwd_unicode_restricts():
     ip = get_ipython()
     completer = ip.Completer
