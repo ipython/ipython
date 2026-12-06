@@ -3414,8 +3414,7 @@ class IPCompleter(Completer):
 
         # for foo etc, try also to find completer for %foo
         if not cmd.startswith(self.magic_escape):
-            try_magic = list(self.custom_completers.s_matches(
-                self.magic_escape + cmd))
+            try_magic = list(self.custom_completers.s_matches(self.magic_escape + cmd))
         else:
             try_magic = []
 
