@@ -8,13 +8,31 @@ import os
 
 import pytest
 
+from prompt_toolkit.application import create_app_session
 from prompt_toolkit.auto_suggest import AutoSuggestFromHistory
+from prompt_toolkit.input import create_pipe_input
+from prompt_toolkit.output import DummyOutput
+from prompt_toolkit.shortcuts import PromptSession
 
 
 from IPython.testing import tools as tt
 
+from IPython.terminal.interactiveshell import TerminalInteractiveShell
 from IPython.terminal.ptutils import _elide, _adjust_completion_text_based_on_context
 from IPython.terminal.shortcuts.auto_suggest import NavigableAutoSuggestFromHistory
+
+
+@pytest.mark.asyncio
+async def test_prompt_for_code_with_running_loop(monkeypatch):
+    ip = get_ipython()
+    with (
+        create_pipe_input() as pipe,
+        create_app_session(input=pipe, output=DummyOutput()) as app,
+    ):
+        monkeypatch.setattr(ip, "pt_app", PromptSession(output=app.output))
+        monkeypatch.setattr(ip, "_use_asyncio_inputhook", False, raising=False)
+        pipe.send_text("1 + 1\x1b\r")
+        assert TerminalInteractiveShell.prompt_for_code(ip) == "1 + 1"
 
 
 def test_changing_provider():
