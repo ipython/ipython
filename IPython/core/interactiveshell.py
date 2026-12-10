@@ -3452,10 +3452,10 @@ class InteractiveShell(SingletonConfigurable):
             return result
 
         try:
-            self.events.trigger('pre_execute', reraise_keyboard_interrupt=True)
+            self.events.trigger("pre_execute", reraise_keyboard_interrupt=True)
             if not silent:
                 self.events.trigger(
-                    'pre_run_cell', info, reraise_keyboard_interrupt=True
+                    "pre_run_cell", info, reraise_keyboard_interrupt=True
                 )
         except KeyboardInterrupt as e:
             # Ctrl+C landed while a pre-execution callback was running.
