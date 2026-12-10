@@ -3451,9 +3451,20 @@ class InteractiveShell(SingletonConfigurable):
             self.last_execution_result = result
             return result
 
-        self.events.trigger('pre_execute')
-        if not silent:
-            self.events.trigger('pre_run_cell', info)
+        try:
+            self.events.trigger('pre_execute', reraise_keyboard_interrupt=True)
+            if not silent:
+                self.events.trigger(
+                    'pre_run_cell', info, reraise_keyboard_interrupt=True
+                )
+        except KeyboardInterrupt as e:
+            # Ctrl+C landed while a pre-execution callback was running.
+            # Do not run the cell body; report the cell as interrupted,
+            # as if the interrupt had landed on its first line. Other
+            # callback errors are still reported by EventManager.trigger
+            # and do not stop the cell.
+            self.showtraceback(running_compiled_code=True)
+            return error_before_exec(e)
 
         if preprocessing_exc_tuple is None:
             cell = transformed_cell

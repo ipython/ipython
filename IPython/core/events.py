@@ -90,16 +90,38 @@ class EventManager:
 
         raise ValueError(f'Function {function!r} is not registered as a {event} callback')
 
-    def trigger(self, event: str, *args: Any, **kwargs: Any) -> None:
+    def trigger(
+        self, event: str, *args: Any, **kwargs: Any
+    ) -> None:
         """Call callbacks for ``event``.
 
         Any additional arguments are passed to all callbacks registered for this
         event. Exceptions raised by callbacks are caught, and a message printed.
+
+        If ``reraise_keyboard_interrupt`` is passed as a keyword argument, a
+        ``KeyboardInterrupt`` raised by a callback is re-raised instead of
+        being caught (and remaining callbacks are not called). This is used
+        for events fired before a cell runs, so that an interrupt that lands
+        while a callback is running stops the cell instead of being
+        swallowed and letting the cell body execute.
         """
+        reraise_keyboard_interrupt = kwargs.pop(
+            "reraise_keyboard_interrupt", False
+        )
         for func in self.callbacks[event][:]:
             try:
                 func(*args, **kwargs)
-            except (Exception, KeyboardInterrupt):
+            except KeyboardInterrupt:
+                if reraise_keyboard_interrupt:
+                    raise
+                if self.print_on_error:
+                    print(
+                        "Error in callback {} (for {}), with arguments args {},kwargs {}:".format(
+                            func, event, args, kwargs
+                        )
+                    )
+                self.shell.showtraceback()
+            except Exception:
                 if self.print_on_error:
                     print(
                         "Error in callback {} (for {}), with arguments args {},kwargs {}:".format(

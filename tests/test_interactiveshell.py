@@ -675,6 +675,63 @@ def test_last_execution_result():
     assert isinstance(ip.last_execution_result.error_in_exec, NameError)
 
 
+@pytest.mark.parametrize("event,callback", [
+    ("pre_run_cell", lambda info: (_ for _ in ()).throw(KeyboardInterrupt())),
+    ("pre_execute", lambda: (_ for _ in ()).throw(KeyboardInterrupt())),
+])
+def test_keyboard_interrupt_in_pre_callback_stops_cell(event, callback):
+    """A KeyboardInterrupt in a pre-execution callback must not be
+    swallowed: the cell body must not run and the result must report
+    the interrupt (GH-15502)."""
+    ran = []
+    ip.user_ns["_ki_ran"] = ran
+    ip.events.register(event, callback)
+    try:
+        result = ip.run_cell("_ki_ran.append(1)")
+    finally:
+        ip.events.unregister(event, callback)
+        ip.user_ns.pop("_ki_ran", None)
+    assert ran == []
+    assert not result.success
+    assert isinstance(result.error_before_exec, KeyboardInterrupt)
+    assert result.error_in_exec is None
+    assert not ip.last_execution_succeeded
+
+
+def test_keyboard_interrupt_in_post_callback_still_swallowed():
+    """KeyboardInterrupt in a post-execution callback keeps the #11630
+    behaviour: it is reported but does not affect the (already run) cell."""
+    def cb(result):
+        raise KeyboardInterrupt
+    ran = []
+    ip.user_ns["_ki_ran"] = ran
+    ip.events.register("post_run_cell", cb)
+    try:
+        result = ip.run_cell("_ki_ran.append(1)")
+    finally:
+        ip.events.unregister("post_run_cell", cb)
+        ip.user_ns.pop("_ki_ran", None)
+    assert ran == [1]
+    assert result.success
+
+
+def test_other_error_in_pre_callback_does_not_stop_cell():
+    """Non-KeyboardInterrupt errors in pre-execution callbacks are still
+    reported and swallowed; the cell body runs (GH-15502)."""
+    def cb(info):
+        raise ValueError("boom")
+    ran = []
+    ip.user_ns["_ki_ran"] = ran
+    ip.events.register("pre_run_cell", cb)
+    try:
+        result = ip.run_cell("_ki_ran.append(1)")
+    finally:
+        ip.events.unregister("pre_run_cell", cb)
+        ip.user_ns.pop("_ki_ran", None)
+    assert ran == [1]
+    assert result.success
+
+
 def test_reset_aliasing():
     """Check that standard posix aliases work after %reset."""
     if os.name != "posix":

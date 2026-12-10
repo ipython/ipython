@@ -86,3 +86,19 @@ def test_unregister_during_callback(em):
     em.trigger("ping_received")
     assert [True, True, False] == invoked
     assert [func3] == em.callbacks["ping_received"]
+
+
+def test_cb_keyboard_interrupt_reraised(em):
+    cb = Mock(side_effect=KeyboardInterrupt)
+    em.register("ping_received", cb)
+    with pytest.raises(KeyboardInterrupt):
+        em.trigger("ping_received", reraise_keyboard_interrupt=True)
+    assert cb.call_count == 1
+
+
+def test_cb_other_error_not_reraised(em):
+    cb = Mock(side_effect=ValueError)
+    em.register("ping_received", cb)
+    with tt.AssertPrints("Error in callback"):
+        em.trigger("ping_received", reraise_keyboard_interrupt=True)
+
