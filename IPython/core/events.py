@@ -95,11 +95,18 @@ class EventManager:
 
         Any additional arguments are passed to all callbacks registered for this
         event. Exceptions raised by callbacks are caught, and a message printed.
+        ``KeyboardInterrupt`` is propagated for ``pre_execute`` and
+        ``pre_run_cell`` so an interrupt before execution aborts the cell.
         """
+        catch: tuple[type[BaseException], ...] = (
+            (Exception,)
+            if event in ("pre_execute", "pre_run_cell")
+            else (Exception, KeyboardInterrupt)
+        )
         for func in self.callbacks[event][:]:
             try:
                 func(*args, **kwargs)
-            except (Exception, KeyboardInterrupt):
+            except catch:
                 if self.print_on_error:
                     print(
                         "Error in callback {} (for {}), with arguments args {},kwargs {}:".format(

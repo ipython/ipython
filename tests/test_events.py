@@ -86,3 +86,77 @@ def test_unregister_during_callback(em):
     em.trigger("ping_received")
     assert [True, True, False] == invoked
     assert [func3] == em.callbacks["ping_received"]
+
+
+@pytest.mark.parametrize("event", ["pre_execute", "pre_run_cell"])
+@pytest.mark.parametrize("store_history", [False, True])
+def test_pre_event_keyboard_interrupt_aborts_cell(event, store_history):
+    ip = get_ipython()
+    ip.user_ns["_kb_test_ran"] = False
+    later_pre_cb = Mock()
+    post_results = []
+
+    def interrupt_cb(*_args):
+        raise KeyboardInterrupt("interrupted")
+
+    def post_cb(res):
+        post_results.append(res)
+
+    ip.events.register(event, interrupt_cb)
+    ip.events.register("pre_run_cell", later_pre_cb)
+    ip.events.register("post_run_cell", post_cb)
+    try:
+        result = ip.run_cell("_kb_test_ran = True", store_history=store_history)
+    finally:
+        ip.events.unregister(event, interrupt_cb)
+        ip.events.unregister("pre_run_cell", later_pre_cb)
+        ip.events.unregister("post_run_cell", post_cb)
+
+    assert ip.user_ns["_kb_test_ran"] is False
+    assert result.success is False
+    assert isinstance(result.error_before_exec, KeyboardInterrupt)
+    assert result.error_in_exec is None
+    assert ip.last_execution_succeeded is False
+    assert ip.last_execution_result is result
+    assert later_pre_cb.call_count == 0
+    assert post_results == [result]
+    if store_history:
+        assert len(ip.history_manager.input_hist_parsed) == ip.execution_count
+
+
+@pytest.mark.parametrize("event", ["pre_execute", "pre_run_cell"])
+def test_pre_event_exception_still_runs_cell(event):
+    ip = get_ipython()
+    ip.user_ns["_err_test_ran"] = False
+
+    def failing_cb(*_args):
+        raise ValueError("boom")
+
+    ip.events.register(event, failing_cb)
+    try:
+        with tt.AssertPrints("Error in callback"):
+            result = ip.run_cell("_err_test_ran = True")
+    finally:
+        ip.events.unregister(event, failing_cb)
+
+    assert ip.user_ns["_err_test_ran"] is True
+    assert result.success is True
+
+
+@pytest.mark.parametrize("event", ["post_execute", "post_run_cell"])
+def test_post_event_keyboard_interrupt_is_caught(event):
+    ip = get_ipython()
+    ip.user_ns["_post_kb_ran"] = False
+
+    def interrupt_cb(*_args):
+        raise KeyboardInterrupt("post interrupt")
+
+    ip.events.register(event, interrupt_cb)
+    try:
+        with tt.AssertPrints("Error in callback"):
+            result = ip.run_cell("_post_kb_ran = True")
+    finally:
+        ip.events.unregister(event, interrupt_cb)
+
+    assert ip.user_ns["_post_kb_ran"] is True
+    assert result.success is True
