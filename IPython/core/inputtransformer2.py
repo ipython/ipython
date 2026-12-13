@@ -605,7 +605,7 @@ class HelpEnd(TokenTransformBase):
         """Find the first help command (foo?) in the cell."""
         for line in tokens_by_line:
             # Last token is NEWLINE; look at last but one
-            if len(line) > 2 and line[-2].string == "?":
+            if len(line) > 2 and line[-2].string in ("?", "??"):
                 # Find the first token that's not INDENT/DEDENT
                 ix = 0
                 while line[ix].type in {tokenize.INDENT, tokenize.DEDENT}:
