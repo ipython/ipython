@@ -731,6 +731,7 @@ class CodeMagics(Magics):
         filepath = Path(filename)
         try:
             filename = str(filepath.absolute())
+            # Pass the raw filename; quoting is handled by the editor hook.
             self.shell.hooks.editor(filename, lineno)
         except TryNext:
             warn('Could not open editor')

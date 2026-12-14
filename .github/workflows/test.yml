@@ -24,7 +24,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
-        python-version: ["3.11", "3.12", "3.13", "3.14"]
+        python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
         deps: [test_extra]
         # Test all on ubuntu, test ends on macos
         include:
@@ -35,10 +35,10 @@ jobs:
           - os: ubuntu-latest
             python-version: "3.14t"
             deps: test
-          # Tests latest development Python version
-          - os: ubuntu-latest
-            python-version: "3.15-dev"
-            deps: test
+          # Tests latest development Python version, re-enable once setup-python provides it
+          # - os: ubuntu-latest
+          #   python-version: "3.16-dev"
+          #   deps: test
           - os: ubuntu-latest
             python-version: "3.12"
             deps: test_extra
@@ -49,14 +49,14 @@ jobs:
       with:
         persist-credentials: false
     - name: Set up Python ${{ matrix.python-version }}
-      uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
       with:
         python-version: ${{ matrix.python-version }}
         cache: pip
         cache-dependency-path: |
           pyproject.toml
     - name: Install uv
-      uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+      uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
     - name: Install latex
       if: runner.os == 'Linux' && matrix.deps == 'test_extra'
       run: echo "disable latex for now, issues in mirros" #sudo apt-get -yq -o Acquire::Retries=3 --no-install-suggests --no-install-recommends install texlive dvipng
@@ -105,7 +105,7 @@ jobs:
         pytest --color=yes -raXxs ${{ startsWith(matrix.python-version, 'pypy') && ' ' || '--cov --cov-report=xml' }} --ff --maxfail=5
 
     - name: Upload coverage to Codecov
-      uses: codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f # v6
+      uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
       with:
          token: ${{ secrets.CODECOV_TOKEN }}
          name: Test
@@ -133,7 +133,7 @@ jobs:
       with:
         persist-credentials: false
     - name: Set up uv with Python 3.11
-      uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+      uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       with:
         python-version: '3.11'
         enable-cache: true

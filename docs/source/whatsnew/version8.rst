@@ -1842,9 +1842,9 @@ hash, the one used for compiling the Python AST::
     ----> 1 foo()
 
     <ipython-input-1-1595a74c32d5> in foo()
-        1 def foo():
+          1 def foo():
     ----> 2     return 3 / 0
-        3
+          3
 
     ZeroDivisionError: division by zero
 
@@ -1861,7 +1861,7 @@ The error traceback is now correctly formatted, showing the cell number in which
     ----> 1 foo()
 
     Input In [1], in foo()
-        1 def foo():
+          1 def foo():
     ----> 2     return 3 / 0
 
     ZeroDivisionError: division by zero

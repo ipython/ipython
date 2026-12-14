@@ -2,6 +2,339 @@
  9.x Series
 ============
 
+.. _version 9.19:
+
+IPython 9.19
+------------
+
+This is a small release with a single user-visible fix.
+
+Themes load when IPython runs from a zip file
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Since 9.18 the bundled themes are JSON files, and they were opened through a
+path on disk. When IPython was imported from a zip file, for example as part
+of a :mod:`zipapp`, starting IPython failed with ``NotADirectoryError``. The
+bundled themes are now read through :mod:`importlib.resources`, which works in
+both cases. (:ghissue:`15477`)
+
+Thanks
+~~~~~~
+
+Thanks as well to the `D. E. Shaw group <https://deshaw.com/>`_ for sponsoring
+work on IPython.
+
+As usual, you can find the full list of PRs on GitHub under `the 9.19
+<https://github.com/ipython/ipython/milestone/171?closed=1>`__ milestone.
+
+
+.. _version 9.18.1:
+
+IPython 9.18.1
+--------------
+
+This is a small bug-fix release.
+
+Kitty graphics
+~~~~~~~~~~~~~~
+
+- ``from IPython.core.kitty import supports_kitty_graphics`` works again.
+  The name disappeared in 9.18 when detection stopped running at import time;
+  it is now resolved on first access, so startup still skips the detection
+  cost. (:ghissue:`15460`, :ghpull:`15461`)
+
+.. _version 9.18:
+
+IPython 9.18
+------------
+
+Summary
+~~~~~~~
+
+The main change in this release is that themes are now JSON data: you can
+install a theme by putting a file in your IPython directory, or from a package,
+without writing any code. The release also fixes a number of completion
+regressions, fixes WebP handling in :class:`~IPython.display.Image`, stops
+``get_tail`` from wiping the history database when ipykernel asks for
+``n=None``, and adds :meth:`~IPython.core.formatters.DisplayFormatter.register_formatter`.
+
+``theme_table`` can no longer be mutated, and the individual theme objects
+are no longer importable from ``IPython.utils.PyColorize``; see below.
+
+Themes are now declarative data, and installable
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The bundled themes used to be Python dictionaries mapping pygments token
+objects to style strings, built when :mod:`IPython.utils.PyColorize` was
+imported. They are now JSON files, read only when a theme is looked up, with
+token types written as dotted paths: ``Token.Prompt.Continuation.L1`` becomes
+``"Prompt.Continuation.L1"``. The themes themselves are unchanged.
+
+This means a theme no longer has to be part of IPython. A JSON file dropped in
+``themes/`` inside your IPython directory is picked up under the file's name,
+so ``~/.ipython/themes/my-theme.json`` gives you ``%colors my-theme`` with no
+code to write, and a package can ship themes by advertising them in the new
+``ipython.themes`` entry point group. Built-in names win, then the IPython
+directory, then installed packages.
+
+Since a theme can now arrive from elsewhere, it is validated before it loads
+and refused with a warning if it fails: token paths must name tokens, and
+symbols must be printable and at most 20 characters, so that a theme cannot
+write an escape sequence to your terminal.
+
+``theme_table`` is now a lazy :class:`~collections.abc.Mapping` rather than a
+plain ``dict``; looking themes up by name, iterating it and calling ``.keys()``
+work as before, but it can no longer be mutated. The individual themes are no
+longer module-level objects in ``IPython.utils.PyColorize``; use
+``theme_table["linux"]`` rather than ``PyColorize.linux_theme``.
+
+See :ref:`the theme documentation <termcolour>` for the file format.
+(:ghpull:`15356`)
+
+Registering formatters
+~~~~~~~~~~~~~~~~~~~~~~
+
+Formatters can now be registered with the new
+:meth:`~IPython.core.formatters.DisplayFormatter.register_formatter` method,
+which keys the formatter on its ``format_type`` and warns if it replaces an
+existing one. (:ghpull:`15018`)
+
+History is no longer reset when ipykernel requests ``n=None``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+ipykernel's ``history_request`` handler passes ``n=None`` to
+:meth:`~IPython.core.history.HistoryManager.get_tail`. SQLite rejected the
+resulting ``LIMIT NULL``, and IPython took that error for a corrupt database:
+it moved a healthy ``history.sqlite`` aside and started a new, empty one.
+JupyterLab 4.6 sends such a request when a notebook reopens on a running
+kernel, so reconnecting could wipe your history. ``get_tail`` now treats
+``n=None`` as the default count of 10.
+
+Completion fixes
+~~~~~~~~~~~~~~~~
+
+- Dictionary key completion after an operator or keyword
+  (``x if d[...``, ``k in d[...``) works again. (:ghpull:`15395`)
+- Attribute completion now evaluates the expression in the context of the
+  whole current buffer first, so names defined earlier in the same cell take
+  precedence. (:ghpull:`15244`)
+- Keyword-argument completion now evaluates the callable through
+  :func:`~IPython.core.guarded_eval.guarded_eval`, honouring the configured
+  evaluation policy, instead of a plain ``eval``. (:ghpull:`15338`)
+- A trailing dot after something that is not an expression (``3a.``,
+  ``$).``) no longer triggers attribute completion, and nested f-strings are
+  handled correctly.
+- A lazily declared magic with a different provider for its line and cell
+  forms now loads the right one for each kind. (:ghpull:`15387`)
+
+Display fixes
+~~~~~~~~~~~~~
+
+- :class:`~IPython.display.Image` now detects WebP data correctly (it was
+  taken for PNG), and reads the size of lossy, lossless and extended WebP
+  images, so ``retina=True`` works with all of them. (:ghpull:`15431`)
+- ``Image(filename=..., embed=False)`` now uses the file path as the ``src``
+  of the ``<img>`` tag instead of an empty string. (:ghpull:`15433`)
+- :class:`~IPython.display.FileLinks` accepts ``os.PathLike`` objects, such as
+  :class:`pathlib.Path`, matching :class:`~IPython.display.FileLink`.
+- :class:`~IPython.display.IFrame` sets
+  ``referrerpolicy="strict-origin-when-cross-origin"`` by default.
+  (:ghpull:`15384`)
+- :class:`~IPython.display.ProgressBar` no longer raises
+  ``ZeroDivisionError`` in its text representation when ``total`` is 0.
+
+Other fixes
+~~~~~~~~~~~
+
+- A magic on the line after an f-string containing ``[`` or ``]`` is
+  transformed again on Python 3.12+, instead of being glued to the previous
+  line and raising ``SyntaxError``. (:ghissue:`15436`)
+- :magic:`run` expands globs and arguments containing ``-m`` again.
+  (:ghissue:`15426`)
+- :magic:`debug` ``--breakpoint`` accepts a quoted ``FILE:LINE``, so paths
+  with spaces can be used. (:ghpull:`15434`)
+- :magic:`pip` and :magic:`uv` work when the shell is Nushell.
+- ``_``, ``__`` and ``___`` are updated again after you delete them.
+  (:ghpull:`15243`)
+- Quoting the filename is now the job of the ``editor`` hook rather than of
+  :magic:`edit`, so a custom hook receives the raw path. The default hook
+  quotes paths containing spaces with double quotes. (:ghpull:`15315`)
+- :func:`IPython.utils.text.indent` with zero spaces no longer returns an empty
+  string for text ending in a newline. (:ghpull:`15446`)
+- Kitty graphics detection reads ``/proc`` on any platform that has it, so
+  psutil is no longer needed on, for example, Android/Termux, and it exits
+  early on platforms without ``/proc``. (:ghpull:`15424`)
+
+Documentation
+~~~~~~~~~~~~~
+
+- Documented how to set the terminal theme persistently in
+  ``ipython_config.py``. (:ghpull:`15404`)
+- Clarified :magic:`who_ls` filtering and the autoawait example.
+  (:ghpull:`15405`, :ghpull:`15216`)
+- Autogenerated API pages no longer show a broken "Edit on GitHub" link.
+  (:ghpull:`15360`)
+
+Thanks
+~~~~~~
+
+Thanks as well to the `D. E. Shaw group <https://deshaw.com/>`_ for sponsoring
+work on IPython.
+
+As usual, you can find the full list of PRs on GitHub under `the 9.18
+<https://github.com/ipython/ipython/milestone/170?closed=1>`__ milestone.
+
+.. _version 9.17:
+
+IPython 9.17
+------------
+
+Summary
+~~~~~~~
+
+This release is mostly about how long IPython takes to start. Two further
+passes over the startup path -- deferring imports to their use sites, keeping
+pygments' plugin machinery out of it, and declaring IPython's own magics
+lazily -- together cut a large fraction off ``import IPython`` and off getting
+to a prompt, without any change in behaviour. Alongside that: a new
+``IPYTHON_KITTY_GRAPHICS`` environment variable to override terminal graphics
+detection, ``as`` aliasing in :magic:`aimport`, and two input- and
+output-handling fixes.
+
+There are no backwards-incompatible changes in this release.
+
+``%aimport`` understands ``as`` aliases
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+``%aimport`` now accepts the ``module as alias`` form, matching a plain
+``import`` statement::
+
+    %aimport numpy as np
+
+The module is marked for autoreloading as before, and is pushed into the user
+namespace under the alias rather than under its own name.
+
+Malformed number literals are reported as syntax errors
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Since Python 3.12 the tokenizer raises ``TokenError`` for malformed numeric
+literals such as ``0b12``, ``0o1239`` or ``1__2``. IPython did not recognise
+those errors, and the resulting token stream had no ``ENDMARKER``, so
+``check_complete`` reported the input as *incomplete*: typing one of them in the
+terminal left you at a continuation prompt instead of raising ``SyntaxError``.
+They are now treated like the other hard tokenizer errors and the input is
+reported as invalid. Genuinely unfinished input -- an unterminated multiline
+string or expression -- is still reported as incomplete.
+
+Control characters are stripped from the terminal title
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+:func:`~IPython.utils.terminal.set_term_title` writes the title inside a
+terminal escape sequence, so a title containing control characters -- an
+escape, a bell, or a newline -- could end the sequence early and have the rest
+interpreted by the terminal. This mattered for titles built from data IPython
+does not control, such as a directory name. Control characters are now removed
+before the title is written.
+
+Forcing kitty graphics support on or off
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+IPython decides whether the terminal understands the `kitty graphics protocol
+<https://sw.kovidgoyal.net/kitty/graphics-protocol/>`__ by walking up the
+process tree looking for a known terminal emulator. That guess can be wrong --
+for instance inside ``tmux``, a container, or an emulator not on the list -- and
+it is not free: it imports ``psutil`` and inspects the process tree on every
+startup that has a tty.
+
+The ``IPYTHON_KITTY_GRAPHICS`` environment variable now states the answer
+outright and skips the detection entirely::
+
+    IPYTHON_KITTY_GRAPHICS=1 ipython     # my terminal does support it
+    IPYTHON_KITTY_GRAPHICS=0 ipython     # it does not; do not even look
+
+Accepted values are ``1``/``true`` and ``0``/``false``, case-insensitive.
+Leaving it unset, or setting it to the empty string, keeps the existing
+autodetection. Any other value is ignored with a warning, so a typo cannot
+silently turn graphics off.
+
+Built-in magics are declared lazily
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+IPython's own magics are now declared lazily. Starting a shell used to import
+all fifteen modules under :mod:`IPython.core.magics` and instantiate every
+:class:`~IPython.core.magic.Magics` class in them, even though a session
+typically uses a handful of magics at most. Only the magic *names* are now known
+up front, from a hand-maintained table in ``IPython.core.magics._table``, and the
+module implementing a magic is imported the first time it is looked up. This
+takes roughly 25 ms off ``import IPython`` and shell startup.
+
+This reuses :attr:`~IPython.core.magic.MagicsManager.lazy_magics`, which already
+existed for extensions, so third-party code can declare its magics the same way::
+
+    shell.magics_manager.register_lazy("my_magic", "my_package.magics:MyMagics")
+
+Its values may now be either ``"package.module"``, loaded as an IPython extension
+as before, or ``"package.module:MagicsClass"``, imported and registered directly.
+Unlike before, a magic declared through
+:meth:`~IPython.core.magic.MagicsManager.register_lazy` shows up in ``%lsmagic``
+and in completion right away rather than only after its first use.
+
+Until a magic is loaded, ``shell.magics_manager.magics[kind][name]`` holds a
+:class:`~IPython.core.magic.LazyMagic` placeholder. Calling it, or reading any
+attribute of it, loads and delegates to the real magic, so existing code that
+reaches into that table keeps working. A magics class only appears in
+``shell.configurables`` once loaded; ``%config`` loads everything first, so the
+list of configurable classes it shows is unchanged.
+
+More startup work moved off the critical path
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A second pass over what IPython does before it can show a prompt, on top of the
+lazy imports and lazy magic registration. Nothing here is visible in normal
+use; it is all work that used to happen on every start and is now either
+avoided or postponed until something actually needs it.
+
+* Resolving a theme's base pygments style no longer imports
+  :mod:`pygments.styles`, and with it the pygments plugin machinery,
+  :mod:`importlib.metadata` and :mod:`email`. Only the base style's ``styles``
+  mapping was ever used, so for the builtin styles IPython's own themes are
+  based on the defining module is read directly. Styles that are not builtin --
+  including any provided by a pygments plugin -- still resolve exactly as
+  before.
+
+* Detecting whether the terminal speaks the kitty graphics protocol no longer
+  imports psutil on Linux. The walk up the process tree needs each ancestor's
+  name and parent pid, and ``/proc/<pid>/stat`` has both. macOS still uses
+  psutil. This one only ever showed up in an actual terminal: a headless
+  ``ipython -c ...`` stops at the ``isatty`` check before reaching it. Setting
+  ``IPYTHON_KITTY_GRAPHICS`` still skips detection entirely.
+
+* The prompt style is built the first time it is drawn rather than each of the
+  several times it is invalidated while a shell is being set up, and not at all
+  for a run that never draws a prompt.
+
+* More single-use imports moved to their use sites: :mod:`platform`,
+  :mod:`pprint`, :mod:`textwrap`, :mod:`html`, :mod:`mimetypes`,
+  :mod:`locale`, :mod:`glob` and :mod:`runpy`. The AST operator tables the
+  terminal shortcut filters need moved out of
+  :mod:`IPython.core.guarded_eval` into a module of their own, so evaluating
+  a shortcut's filter expression no longer imports the whole guarded
+  evaluation machinery (and ``typing_extensions``). They are still importable
+  from :mod:`IPython.core.guarded_eval`.
+
+Together this takes another ~13% off starting an interactive ``ipython`` in a
+real terminal, ~9% off ``ipython -c pass``, and another ~43 modules off an
+interactive start, on top of the previous rounds.
+
+Thanks
+~~~~~~
+
+Thanks as well to the `D. E. Shaw group <https://deshaw.com/>`_ for sponsoring
+work on IPython.
+
+As usual, you can find the full list of PRs on GitHub under `the 9.17
+<https://github.com/ipython/ipython/milestone/169?closed=1>`__ milestone.
+
 .. _version 9.16:
 
 IPython 9.16
@@ -893,12 +1226,26 @@ Featuring :magic:`autoreload`, :magic:`whos`, :cellmagic:`script`, ``%%time`` ma
 - :ghpull:`14933` List comprehensions and generators now work reliably in debugger on all supported Python versions
 - :ghpull:`14931` Fix streaming multi-byte Unicode characters in the ``%script`` magic and its derivatives
 
-The :magic:`time` magic no longer swallows exceptions raised by the measured code, and always prints the time of execution. If you wish the execution to continue after measuring time to execute code that is meant to raise an exception, pass the new ``--no-raise-error`` flag.
-The ``--no-raise-error`` flag does not affect ``KeyboardInterrupt`` as this exception is used to signal intended interruption of execution flow.
+The :magic:`time` magic no longer swallows exceptions raised by the measured
+code, and always prints the time of execution. If you wish the execution to
+continue after measuring time to execute code that is meant to raise an
+exception, pass the new ``--no-raise-error`` flag. The ``--no-raise-error`` flag
+does not affect ``KeyboardInterrupt`` as this exception is used to signal
+intended interruption of execution flow.
 
-Previously the debugger (ipdb) evaluation of list comprehensions and generators could fail with ``NameError`` due to generator implementation detail in CPython. This was recently fixed in Python 3.13. Because IPython is often used for interactive debugging, this release includes a backport of that fix, providing users who cannot yet update from Python 3.11 or 3.12 with a smoother debugging experience.
+Previously the debugger (ipdb) evaluation of list comprehensions and generators
+could fail with ``NameError`` due to generator implementation detail in CPython.
+This was recently fixed in Python 3.13. Because IPython is often used for
+interactive debugging, this release includes a backport of that fix, providing
+users who cannot yet update from Python 3.11 or 3.12 with a smoother debugging
+experience.
 
-The :magic:`autoreload` magic is now more reliable. The behaviour around decorators has been improved and `%autoreload 3` no longer imports all symbols when reloading the module, however, the heuristic used to determine which symbols to reload can sometimes lead to addition of imports from non-evaluated code branches, see `issue #14934 <https://github.com/ipython/ipython/issues/14934>`__.
+The :magic:`autoreload` magic is now more reliable. The behaviour around
+decorators has been improved and ``%autoreload 3`` no longer imports all symbols
+when reloading the module, however, the heuristic used to determine which
+symbols to reload can sometimes lead to addition of imports from non-evaluated
+code branches, see `issue #14934
+<https://github.com/ipython/ipython/issues/14934>`__.
 
 
 As usual, you can find the full list of PRs on GitHub under `the 9.4
