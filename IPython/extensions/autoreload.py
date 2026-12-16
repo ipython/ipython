@@ -929,8 +929,7 @@ class AutoreloadMagics(Magics):
                                 k for k in vars(mod_obj) if not k.startswith("_")
                             ]
                         if not exported or not all(
-                            k in user_ns
-                            and user_ns[k] is getattr(mod_obj, k, missing)
+                            k in user_ns and user_ns[k] is getattr(mod_obj, k, missing)
                             for k in exported
                         ):
                             continue
