@@ -12,6 +12,10 @@ jobs:
   upload_anaconda:
     name: Upload to Anaconda
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # Lets the upload proxy verify which workflow is uploading
+      id-token: write
     # The artifacts cannot be uploaded on PRs, also disable scheduled CI runs on forks
     if: github.event_name != 'pull_request' && (github.event_name != 'schedule' || github.repository_owner == 'ipython')
 
@@ -35,7 +39,7 @@ jobs:
           python -m build
 
       - name: Upload wheel
-        uses: scientific-python/upload-nightly-action@5a74a2a4ec19d7ab8b5317c1cdd356c150d92cd0 # 0.6.6
+        uses: Carreau/upload-nightly-action@d678e6e11f595a07948665120f4997e5cccb44fd # trusted-publishing-proxy
         with:
           artifacts_path: dist
-          anaconda_nightly_upload_token: ${{secrets.UPLOAD_TOKEN}}
+          use_trusted_publishing: true
