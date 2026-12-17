@@ -3451,9 +3451,14 @@ class InteractiveShell(SingletonConfigurable):
             self.last_execution_result = result
             return result
 
-        self.events.trigger('pre_execute')
-        if not silent:
-            self.events.trigger('pre_run_cell', info)
+        pre_exec_interrupt: KeyboardInterrupt | None = None
+        try:
+            self.events.trigger("pre_execute")
+            if not silent:
+                self.events.trigger("pre_run_cell", info)
+        except KeyboardInterrupt as e:
+            pre_exec_interrupt = e
+            self.showtraceback()
 
         if preprocessing_exc_tuple is None:
             cell = transformed_cell
@@ -3470,6 +3475,9 @@ class InteractiveShell(SingletonConfigurable):
             self.history_manager.store_inputs(execution_count, cell, raw_cell)
         if not silent:
             self.logger.log(cell, raw_cell)
+
+        if pre_exec_interrupt is not None:
+            return error_before_exec(pre_exec_interrupt)
 
         # Display the exception if input processing failed.
         if preprocessing_exc_tuple is not None:
