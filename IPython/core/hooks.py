@@ -41,6 +41,7 @@ from typing import Any
 from collections.abc import Callable
 
 import os
+import shlex
 import sys
 
 from .error import TryNext
@@ -90,7 +91,14 @@ def editor(self, filename, linenum=None, wait=True):
     # Enclose in quotes if necessary and legal
     if os.path.isfile(editor):
         editor = _quote_if_needed(editor)
-    filename = _quote_if_needed(filename)
+
+    # The command goes to a shell, so metacharacters in the filename have to be
+    # quoted. cmd.exe does not understand the POSIX quoting shlex.quote emits,
+    # but '"' cannot occur in a Windows path, so wrapping is enough there.
+    if sys.platform.startswith("win"):
+        filename = '"%s"' % filename
+    else:
+        filename = shlex.quote(filename)
 
     # Call the actual editor
     import subprocess
