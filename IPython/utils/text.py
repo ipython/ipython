@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import (
     Any,
     Self,
+    overload,
 )
 from collections.abc import Sequence, Mapping, Callable, Iterator
 
@@ -179,7 +180,11 @@ class SList(list[Any]):
         else:
             return type(self)([el for el in self if not pred(match_target(el))])  # type: ignore [no-untyped-call]
 
-    def fields(self, *fields: builtins.list[str]) -> builtins.list[builtins.list[str]]:
+    @overload
+    def fields(self) -> builtins.list[builtins.list[str]]: ...
+    @overload
+    def fields(self, field: int, /, *fields: int) -> SList: ...
+    def fields(self, *fields: int) -> builtins.list[builtins.list[str]] | SList:
         """Collect whitespace-separated fields from string list
 
         Allows quick awk-like usage of string lists.
@@ -217,7 +222,7 @@ class SList(list[Any]):
 
     def sort(  # type:ignore[override]
         self,
-        field: builtins.list[str] | None = None,
+        field: int | None = None,
         nums: bool = False,
     ) -> Self:
         """sort by specified fields (see fields())

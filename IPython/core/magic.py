@@ -264,14 +264,14 @@ def _function_magic_marker(
             # "Naked" decorator call (just @foo, no args)
             func = arg
             name = func.__name__
-            ip.register_magic_function(func, magic_kind, name)  # type: ignore[arg-type]
+            ip.register_magic_function(func, magic_kind, name)
             retval = arg
         elif isinstance(arg, str):
             # Decorator called with arguments (@foo('bar'))
             name = arg
 
             def mark(func: _F, *a: Any, **kw: Any) -> _F:
-                ip.register_magic_function(func, magic_kind, name)  # type: ignore[arg-type]
+                ip.register_magic_function(func, magic_kind, name)
                 return func
 
             retval = mark
