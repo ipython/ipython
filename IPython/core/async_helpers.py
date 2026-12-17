@@ -62,7 +62,21 @@ class _AsyncIORunner:
         """
         Handler for asyncio autoawait
         """
-        return get_asyncio_loop().run_until_complete(coro)
+        import asyncio
+
+        loop = get_asyncio_loop()
+        task = asyncio.ensure_future(coro, loop=loop)
+        try:
+            return loop.run_until_complete(task)
+        except KeyboardInterrupt:
+            # Cancel the task and let it finish so it does not keep running
+            # in the background after the interrupt.
+            task.cancel()
+            try:
+                loop.run_until_complete(task)
+            except BaseException:
+                pass
+            raise
 
     def __str__(self):
         return "asyncio"
