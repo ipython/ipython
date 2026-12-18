@@ -1203,3 +1203,83 @@ def test_import_from_tracker_multiple_resolved_names(autoreload_fixture):
     # Both resolved names should be tracked for the same original name
     assert "foo" in tracker.imports_froms[fake_mod_name]
     assert set(tracker.symbol_map[fake_mod_name]["foo"]) == {"bar", "foo"}
+
+
+def test_autoreload3_ignores_unexecuted_and_scoped_imports(autoreload_fixture):
+    """Imports not executed at module scope must not populate user_ns on reload."""
+    mod_a, mod_a_fn = autoreload_fixture.new_module(
+        textwrap.dedent(
+            """
+            b = 1
+            unused = "initial_unused"
+            """
+        )
+    )
+    mod_c, mod_c_fn = autoreload_fixture.new_module(
+        textwrap.dedent(
+            """
+            d = "initial_d"
+            """
+        )
+    )
+
+    autoreload_fixture.shell.magic_autoreload("3")
+    autoreload_fixture.shell.run_code("d = 'user_value'")
+    autoreload_fixture.shell.run_code(
+        textwrap.dedent(
+            f"""
+            from typing import TYPE_CHECKING
+            from {mod_a} import b
+            if TYPE_CHECKING:
+                from {mod_c} import d
+                from {mod_a} import unused
+            if True:
+                from {mod_a} import b as conditional_b
+            def helper():
+                from {mod_a} import b as scoped_b
+                return scoped_b
+            class Holder:
+                from {mod_a} import unused as class_unused
+            """
+        )
+    )
+
+    tracker = autoreload_fixture.shell.auto_magics._reloader.import_from_tracker
+    assert mod_c not in tracker.imports_froms
+    assert "unused" not in tracker.imports_froms[mod_a]
+    assert "scoped_b" not in tracker.symbol_map[mod_a].get("b", [])
+    assert set(tracker.symbol_map[mod_a]["b"]) == {"b", "conditional_b"}
+    assert "unused" not in autoreload_fixture.shell.user_ns
+    assert "scoped_b" not in autoreload_fixture.shell.user_ns
+    assert autoreload_fixture.shell.user_ns["d"] == "user_value"
+
+    # First and second module modifications must not inject unimported symbols
+    for next_b, next_unused, next_d in (
+        (2, "changed_1", "d_1"),
+        (3, "changed_2", "d_2"),
+    ):
+        autoreload_fixture.write_file(
+            mod_a_fn,
+            textwrap.dedent(
+                f"""
+                b = {next_b}
+                unused = "{next_unused}"
+                extra = "added"
+                """
+            ),
+        )
+        autoreload_fixture.write_file(
+            mod_c_fn,
+            textwrap.dedent(
+                f"""
+                d = "{next_d}"
+                """
+            ),
+        )
+        autoreload_fixture.shell.run_code("pass")
+        assert autoreload_fixture.shell.user_ns["b"] == next_b
+        assert autoreload_fixture.shell.user_ns["conditional_b"] == next_b
+        assert "unused" not in autoreload_fixture.shell.user_ns
+        assert "scoped_b" not in autoreload_fixture.shell.user_ns
+        assert "class_unused" not in autoreload_fixture.shell.user_ns
+        assert autoreload_fixture.shell.user_ns["d"] == "user_value"

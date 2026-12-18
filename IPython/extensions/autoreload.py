@@ -469,6 +469,25 @@ mod_attrs = [
 ]
 
 
+class _ModuleLevelImportVisitor(ast.NodeVisitor):
+    """Collect ``ImportFrom`` nodes in module/cell scope without entering defs or classes."""
+
+    def __init__(self) -> None:
+        self.nodes: list[ast.ImportFrom] = []
+
+    def visit_ImportFrom(self, node: ast.ImportFrom) -> None:
+        self.nodes.append(node)
+
+    def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
+        pass
+
+    def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef) -> None:
+        pass
+
+    def visit_ClassDef(self, node: ast.ClassDef) -> None:
+        pass
+
+
 class ImportFromTracker:
     def __init__(self, imports_froms: dict, symbol_map: dict):
         self.imports_froms = imports_froms
@@ -877,30 +896,56 @@ class AutoreloadMagics(Magics):
         self.loaded_modules.update(newly_loaded_modules)
 
     def _track_imports_from_code(self, code: str) -> None:
-        """Track import statements from executed code"""
+        """Track import statements from executed code that bound names in user_ns."""
         try:
             tree = ast.parse(code)
+            visitor = _ModuleLevelImportVisitor()
+            visitor.visit(tree)
+            user_ns = self.shell.user_ns
+            missing = object()
 
-            for node in ast.walk(tree):
-                # Handle "from X import Y" style imports
-                if isinstance(node, ast.ImportFrom):
-                    mod = node.module
+            for node in visitor.nodes:
+                mod = node.module
 
-                    # Skip relative imports that don't have a module name
-                    if mod is None:
-                        continue
+                # Skip relative imports that don't have a module name
+                if mod is None:
+                    continue
 
-                    for name in node.names:
-                        # name.name is going to be actual name that we want to import from module
-                        # name.asname is Z in the case of from X import Y as Z
-                        # we should update Z in the shell in this situation, so track it too.
-                        original_name = name.name
-                        resolved_name = name.asname if name.asname else name.name
+                mod_obj = sys.modules.get(mod)
+                if mod_obj is None:
+                    continue
 
-                        # Since the code executed successfully, we know this import is valid
-                        self._reloader.import_from_tracker.add_import(
-                            mod, original_name, resolved_name
-                        )
+                for name in node.names:
+                    # name.name is going to be actual name that we want to import from module
+                    # name.asname is Z in the case of from X import Y as Z
+                    # we should update Z in the shell in this situation, so track it too.
+                    original_name = name.name
+                    resolved_name = name.asname if name.asname else name.name
+
+                    if original_name == "*":
+                        exported = getattr(mod_obj, "__all__", None)
+                        if exported is None:
+                            exported = [
+                                k for k in vars(mod_obj) if not k.startswith("_")
+                            ]
+                        if not exported or not all(
+                            k in user_ns and user_ns[k] is getattr(mod_obj, k, missing)
+                            for k in exported
+                        ):
+                            continue
+                    else:
+                        mod_attr = getattr(mod_obj, original_name, missing)
+                        if (
+                            mod_attr is missing
+                            or resolved_name not in user_ns
+                            or user_ns[resolved_name] is not mod_attr
+                        ):
+                            continue
+
+                    # Track imports that actually executed and bound into shell.user_ns
+                    self._reloader.import_from_tracker.add_import(
+                        mod, original_name, resolved_name
+                    )
         except (SyntaxError, ValueError):
             # If there's a syntax error, skip import tracking
             # (though this shouldn't happen since the code already executed successfully)
