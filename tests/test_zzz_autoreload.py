@@ -1203,3 +1203,13 @@ def test_import_from_tracker_multiple_resolved_names(autoreload_fixture):
     # Both resolved names should be tracked for the same original name
     assert "foo" in tracker.imports_froms[fake_mod_name]
     assert set(tracker.symbol_map[fake_mod_name]["foo"]) == {"bar", "foo"}
+
+
+def test_autoreload_explicit_complete_mode(autoreload_fixture):
+    """Test that %autoreload explicit-complete sets check_all=False and autoload_obj=True"""
+    ip = autoreload_fixture.shell
+    ip.run_line_magic("autoreload", "explicit-complete")
+    reloader = ip.magics_manager.magics["line"]["autoreload"].__self__._reloader
+    assert reloader.enabled is True
+    assert reloader.check_all is False
+    assert reloader.autoload_obj is True

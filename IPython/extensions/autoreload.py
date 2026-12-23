@@ -657,6 +657,9 @@ class AutoreloadMagics(Magics):
              '1' or 'explicit' - Reload only modules imported with %%aimport every
              time before executing the Python code typed.
 
+             'explicit-complete' - Same as 1/explicit, but also adds any new
+             objects in the explicitly imported modules.
+
              '2' or 'all' - Reload all modules (except those excluded by %%aimport)
              every time before executing the Python code typed.
 
@@ -789,6 +792,10 @@ class AutoreloadMagics(Magics):
             self._reloader.enabled = True
             self._reloader.check_all = False
             self._reloader.autoload_obj = False
+        elif mode == "explicit-complete":
+            self._reloader.enabled = True
+            self._reloader.check_all = False
+            self._reloader.autoload_obj = True
         elif mode == "2" or mode == "all":
             self._reloader.enabled = True
             self._reloader.check_all = True
