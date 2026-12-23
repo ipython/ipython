@@ -666,6 +666,9 @@ class AutoreloadMagics(Magics):
              '3' or 'complete' - Same as 2/all, but also adds any new
              objects in the module.
 
+             'explicit-complete' - Same as 1/explicit, but also adds any new
+             objects in the explicitly imported modules.
+
              By default, a newer autoreload algorithm that diffs the module's source code
              with the previous version and only reloads changed parts is applied for modes
              2 and below. To use the original algorithm, add the `-` suffix to the mode,
@@ -803,6 +806,10 @@ class AutoreloadMagics(Magics):
         elif mode == "3" or mode == "complete":
             self._reloader.enabled = True
             self._reloader.check_all = True
+            self._reloader.autoload_obj = True
+        elif mode == "explicit-complete":
+            self._reloader.enabled = True
+            self._reloader.check_all = False
             self._reloader.autoload_obj = True
         else:
             raise ValueError(f'Unrecognized autoreload mode "{mode}".')
