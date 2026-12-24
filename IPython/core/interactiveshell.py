@@ -3640,7 +3640,7 @@ class InteractiveShell(SingletonConfigurable):
         may also modify the passed object, so don't rely on references to the
         original AST.
         """
-        for transformer in self.ast_transformers:
+        for transformer in list(self.ast_transformers):
             try:
                 node = transformer.visit(node)
             except InputRejected:
@@ -4203,7 +4203,6 @@ class InteractiveShell(SingletonConfigurable):
         for tfile in self.tempfiles:
             try:
                 tfile.unlink()
-                self.tempfiles.remove(tfile)
             except FileNotFoundError:
                 pass
         del self.tempfiles
@@ -4212,7 +4211,6 @@ class InteractiveShell(SingletonConfigurable):
         for tdir in self.tempdirs:
             try:
                 shutil.rmtree(tdir)
-                self.tempdirs.remove(tdir)
             except FileNotFoundError:
                 pass
         del self.tempdirs
