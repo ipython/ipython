@@ -6,6 +6,8 @@
 # Imports
 # -----------------------------------------------------------------------------
 
+import shlex
+import sys
 from unittest import mock
 
 import pytest
@@ -163,6 +165,13 @@ class _FakeShell:
         self.editor = editor
 
 
+def _quoted(filename):
+    """How the hook is expected to quote `filename` on this platform."""
+    if sys.platform.startswith("win"):
+        return '"%s"' % filename
+    return shlex.quote(filename)
+
+
 def test_default_editor_hook_quotes_filename_with_space():
     shell = _FakeShell(editor="vi")
     called = {}
@@ -174,7 +183,7 @@ def test_default_editor_hook_quotes_filename_with_space():
     with mock.patch("subprocess.Popen", fake_popen):
         default_editor_hook(shell, "the file", linenum=None)
 
-    assert '"the file"' in called["cmd"]
+    assert called["cmd"].endswith(_quoted("the file"))
 
 
 def test_default_editor_hook_no_quotes_needed():
@@ -188,8 +197,7 @@ def test_default_editor_hook_no_quotes_needed():
     with mock.patch("subprocess.Popen", fake_popen):
         default_editor_hook(shell, "nofile.py", linenum=None)
 
-    assert '"nofile.py"' not in called["cmd"]
-    assert "nofile.py" in called["cmd"]
+    assert called["cmd"].endswith(_quoted("nofile.py"))
 
 
 def test_default_editor_hook_quotes_editor_path_if_file(tmp_path):
@@ -219,4 +227,27 @@ def test_default_editor_hook_quotes_filename_with_linenum():
     with mock.patch("subprocess.Popen", fake_popen):
         default_editor_hook(shell, "the file", linenum=64)
 
-    assert called["cmd"] == 'vi +64 "the file"'
+    assert called["cmd"] == "vi +64 " + _quoted("the file")
+
+
+@pytest.mark.parametrize(
+    "filename",
+    [
+        "notes.py;touch pwned",
+        "notes.py&pwned",
+        "notes.py$(touch pwned)",
+        "notes.py`touch pwned`",
+    ],
+)
+def test_default_editor_hook_quotes_shell_metacharacters(filename):
+    shell = _FakeShell(editor="vi")
+    called = {}
+
+    def fake_popen(cmd, **kwargs):
+        called["cmd"] = cmd
+        return mock.MagicMock(**{"wait.return_value": 0})
+
+    with mock.patch("subprocess.Popen", fake_popen):
+        default_editor_hook(shell, filename, linenum=7)
+
+    assert called["cmd"] == "vi +7 " + _quoted(filename)
