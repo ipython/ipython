@@ -39,7 +39,7 @@ jobs:
           python -m build
 
       - name: Upload wheel
-        uses: Carreau/upload-nightly-action@d678e6e11f595a07948665120f4997e5cccb44fd # trusted-publishing-proxy
+        uses: scientific-python/upload-nightly-action@954100217d629ac11ad3e344e7dfe6488395e72c # main
         with:
           artifacts_path: dist
           use_trusted_publishing: true
