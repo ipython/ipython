@@ -8,6 +8,7 @@
 from collections import Counter, defaultdict, deque, OrderedDict, UserList
 import os
 import pytest
+import re
 import types
 import string
 import sys
@@ -609,3 +610,17 @@ def test_custom_repr():
     assert "OrderedCounter(OrderedDict" in pretty.pretty(oc)
 
     assert pretty.pretty(MySet()) == "mine"
+
+
+@pytest.mark.parametrize(
+    "flags, expected_flags",
+    [
+        (re.ASCII, "re.ASCII"),
+        (re.IGNORECASE | re.ASCII, "re.IGNORECASE|re.ASCII"),
+        (re.MULTILINE | re.ASCII, "re.MULTILINE|re.ASCII"),
+    ],
+)
+def test_re_pattern_ascii_flag(flags, expected_flags):
+    """All pattern flags are printed, so the result can be evaluated again."""
+    pattern = re.compile("a", flags)
+    assert pretty.pretty(pattern) == f"re.compile(r'a', {expected_flags})"

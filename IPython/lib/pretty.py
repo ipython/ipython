@@ -729,6 +729,7 @@ class _ReFlags:
             "UNICODE",
             "VERBOSE",
             "DEBUG",
+            "ASCII",
         ):
             if self.value & getattr(re, flag):
                 if done_one:
