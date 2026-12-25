@@ -18,10 +18,12 @@ import functools
 import os
 import re
 import sys
+import threading
 import types
 import warnings
 from ast import stmt
 from contextlib import contextmanager
+from contextvars import ContextVar
 from io import open as io_open
 from pathlib import Path
 from typing import Any as AnyType
@@ -2000,6 +2002,11 @@ class InteractiveShell(SingletonConfigurable):
         """Sets up the command history, and starts regular autosaves."""
         self.history_manager = HistoryManager(shell=self, parent=self)
         self.configurables.append(self.history_manager)
+        self._tee_lock = threading.Lock()
+        self._tee_streams = {}
+        self._tee_execution_count: ContextVar[int | None] = ContextVar(
+            f"ipython_tee_execution_count_{id(self)}", default=None
+        )
 
     #-------------------------------------------------------------------------
     # Things related to exception handling and tracebacks (not debugging)
@@ -3155,49 +3162,77 @@ class InteractiveShell(SingletonConfigurable):
             warn('Unknown failure executing module: <%s>' % mod_name)
 
     @contextmanager
-    def _tee(self, channel: Literal["stdout", "stderr"]):
+    def _tee(
+        self, channel: Literal["stdout", "stderr"], execution_count: int | None = -1
+    ):
         """Capture output of a given standard stream and store it in history.
 
         Uses patching of write method for maximal compatibility,
         because ipykernel checks for instances of the stream class,
         and stream classes in ipykernel implement more complex logic.
         """
+        if execution_count == -1:
+            execution_count = self.execution_count
         stream = getattr(sys, channel)
-        original_write = stream.write
-        execution_count = self.execution_count
+        token = self._tee_execution_count.set(execution_count)
 
-        def write(data, *args, **kwargs):
-            """Write data to both the original destination and the capture dictionary."""
-            result = original_write(data, *args, **kwargs)
-            if any(
-                [
-                    self.display_pub.is_publishing,
-                    self.displayhook.is_active,
-                    self.showing_traceback,
-                ]
-            ):
-                return result
-            if not data:
-                return result
-            output_stream = None
-            outputs_by_counter = self.history_manager.outputs
-            output_type = "out_stream" if channel == "stdout" else "err_stream"
-            if execution_count in outputs_by_counter:
-                outputs = outputs_by_counter[execution_count]
-                if outputs[-1].output_type == output_type:
-                    output_stream = outputs[-1]
-            if output_stream is None:
-                output_stream = HistoryOutput(
-                    output_type=output_type, bundle={"stream": []}
-                )
-                outputs_by_counter[execution_count].append(output_stream)
+        with self._tee_lock:
+            key = (channel, stream)
+            entry = self._tee_streams.get(key)
+            if entry is not None and getattr(stream, "write", None) is entry[2]:
+                entry[0] += 1
+            else:
+                original_write = stream.write
 
-            output_stream.bundle["stream"].append(data)  # Append to existing stream
-            return result
+                def write(data, *args, **kwargs):
+                    """Write data to both the original destination and the capture dictionary."""
+                    result = original_write(data, *args, **kwargs)
+                    exec_count = self._tee_execution_count.get()
+                    if exec_count is None:
+                        return result
+                    if any(
+                        [
+                            self.display_pub.is_publishing,
+                            self.displayhook.is_active,
+                            self.showing_traceback,
+                        ]
+                    ):
+                        return result
+                    if not data:
+                        return result
+                    output_stream = None
+                    outputs_by_counter = self.history_manager.outputs
+                    output_type = "out_stream" if channel == "stdout" else "err_stream"
+                    if exec_count in outputs_by_counter:
+                        outputs = outputs_by_counter[exec_count]
+                        if outputs[-1].output_type == output_type:
+                            output_stream = outputs[-1]
+                    if output_stream is None:
+                        output_stream = HistoryOutput(
+                            output_type=output_type, bundle={"stream": []}
+                        )
+                        outputs_by_counter[exec_count].append(output_stream)
 
-        stream.write = write
-        yield
-        stream.write = original_write
+                    output_stream.bundle["stream"].append(
+                        data
+                    )  # Append to existing stream
+                    return result
+
+                stream.write = write
+                self._tee_streams[key] = [1, original_write, write]
+
+        try:
+            yield
+        finally:
+            self._tee_execution_count.reset(token)
+            with self._tee_lock:
+                entry = self._tee_streams.get(key)
+                if entry is not None:
+                    entry[0] -= 1
+                    if entry[0] == 0:
+                        if getattr(stream, "write", None) is entry[2]:
+                            stream.write = entry[1]
+                        self._tee_streams.pop(key, None)
 
     def run_cell(
         self,
@@ -3243,15 +3278,14 @@ class InteractiveShell(SingletonConfigurable):
         result : :class:`ExecutionResult`
         """
         result = None
-        with self._tee(channel="stdout"), self._tee(channel="stderr"):
-            try:
-                result = self._run_cell(
-                    raw_cell, store_history, silent, shell_futures, cell_id, cell_meta
-                )
-            finally:
-                self.events.trigger("post_execute")
-                if not silent:
-                    self.events.trigger("post_run_cell", result)
+        try:
+            result = self._run_cell(
+                raw_cell, store_history, silent, shell_futures, cell_id, cell_meta
+            )
+        finally:
+            self.events.trigger("post_execute")
+            if not silent:
+                self.events.trigger("post_run_cell", result)
         return result
 
     def _run_cell(
@@ -3471,70 +3505,84 @@ class InteractiveShell(SingletonConfigurable):
         if not silent:
             self.logger.log(cell, raw_cell)
 
-        # Display the exception if input processing failed.
-        if preprocessing_exc_tuple is not None:
-            self.showtraceback(preprocessing_exc_tuple)
-            return error_before_exec(preprocessing_exc_tuple[1])
+        tee_count = execution_count if store_history else None
+        with (
+            self._tee(channel="stdout", execution_count=tee_count),
+            self._tee(channel="stderr", execution_count=tee_count),
+        ):
+            # Display the exception if input processing failed.
+            if preprocessing_exc_tuple is not None:
+                self.showtraceback(preprocessing_exc_tuple)
+                return error_before_exec(preprocessing_exc_tuple[1])
 
-        # Our own compiler remembers the __future__ environment. If we want to
-        # run code with a separate __future__ environment, use the default
-        # compiler
-        compiler = self.compile if shell_futures else self.compiler_class()
+            # Our own compiler remembers the __future__ environment. If we want to
+            # run code with a separate __future__ environment, use the default
+            # compiler
+            compiler = self.compile if shell_futures else self.compiler_class()
 
-        with self.builtin_trap:
-            cell_name = compiler.cache(cell, execution_count, raw_code=raw_cell)
+            with self.builtin_trap:
+                cell_name = compiler.cache(cell, execution_count, raw_code=raw_cell)
 
-            with self.display_trap:
-                # Compile to bytecode
-                try:
-                    code_ast = compiler.ast_parse(cell, filename=cell_name)
-                except self.custom_exceptions as e:
-                    etype, value, tb = sys.exc_info()
-                    self.CustomTB(etype, value, tb)
-                    return error_before_exec(e)
-                except IndentationError as e:
-                    self.showindentationerror()
-                    return error_before_exec(e)
-                except (OverflowError, SyntaxError, ValueError, TypeError,
-                        MemoryError) as e:
-                    self.showsyntaxerror()
-                    return error_before_exec(e)
+                with self.display_trap:
+                    # Compile to bytecode
+                    try:
+                        code_ast = compiler.ast_parse(cell, filename=cell_name)
+                    except self.custom_exceptions as e:
+                        etype, value, tb = sys.exc_info()
+                        self.CustomTB(etype, value, tb)
+                        return error_before_exec(e)
+                    except IndentationError as e:
+                        self.showindentationerror()
+                        return error_before_exec(e)
+                    except (
+                        OverflowError,
+                        SyntaxError,
+                        ValueError,
+                        TypeError,
+                        MemoryError,
+                    ) as e:
+                        self.showsyntaxerror()
+                        return error_before_exec(e)
 
-                # Apply AST transformations
-                try:
-                    code_ast = self.transform_ast(code_ast)
-                except InputRejected as e:
-                    self.showtraceback()
-                    return error_before_exec(e)
+                    # Apply AST transformations
+                    try:
+                        code_ast = self.transform_ast(code_ast)
+                    except InputRejected as e:
+                        self.showtraceback()
+                        return error_before_exec(e)
 
-                # Give the displayhook a reference to our ExecutionResult so it
-                # can fill in the output value.
-                self.displayhook.exec_result = result
+                    # Give the displayhook a reference to our ExecutionResult so it
+                    # can fill in the output value.
+                    self.displayhook.exec_result = result
 
-                # Execute the user code
-                interactivity = "none" if silent else self.ast_node_interactivity
+                    # Execute the user code
+                    interactivity = "none" if silent else self.ast_node_interactivity
 
+                    has_raised = await self.run_ast_nodes(
+                        code_ast.body,
+                        cell_name,
+                        interactivity=interactivity,
+                        compiler=compiler,
+                        result=result,
+                    )
 
-                has_raised = await self.run_ast_nodes(code_ast.body, cell_name,
-                       interactivity=interactivity, compiler=compiler, result=result)
+                    self.last_execution_succeeded = not has_raised
+                    self.last_execution_result = result
 
-                self.last_execution_succeeded = not has_raised
-                self.last_execution_result = result
+                    # Reset this so later displayed values do not modify the
+                    # ExecutionResult
+                    self.displayhook.exec_result = None
 
-                # Reset this so later displayed values do not modify the
-                # ExecutionResult
-                self.displayhook.exec_result = None
-
-        if store_history:
-            assert self.history_manager is not None
-            # Write output to the database. Does nothing unless
-            # history output logging is enabled.
-            self.history_manager.store_output(execution_count)
-            if result.error_in_exec:
-                # Store formatted traceback and error details
-                self.history_manager.exceptions[
-                    execution_count
-                ] = self._format_exception_for_storage(result.error_in_exec)
+            if store_history:
+                assert self.history_manager is not None
+                # Write output to the database. Does nothing unless
+                # history output logging is enabled.
+                self.history_manager.store_output(execution_count)
+                if result.error_in_exec:
+                    # Store formatted traceback and error details
+                    self.history_manager.exceptions[execution_count] = (
+                        self._format_exception_for_storage(result.error_in_exec)
+                    )
 
         return result
 
