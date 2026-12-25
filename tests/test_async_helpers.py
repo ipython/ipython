@@ -434,6 +434,32 @@ def test_memory_error():
     iprc("(" * 200 + ")" * 200)
 
 
+def test_keyboard_interrupt_cancels_awaited_coroutine():
+    import asyncio
+
+    from IPython.core.async_helpers import _asyncio_runner, get_asyncio_loop
+
+    loop = get_asyncio_loop()
+    cancelled = False
+
+    def interrupt():
+        raise KeyboardInterrupt
+
+    async def coro():
+        nonlocal cancelled
+        loop.call_soon(interrupt)
+        try:
+            await asyncio.sleep(10)
+        except asyncio.CancelledError:
+            cancelled = True
+            raise
+
+    with pytest.raises(KeyboardInterrupt):
+        _asyncio_runner(coro())
+
+    assert cancelled
+
+
 @skip_without("curio")
 def test_autoawait_curio():
     iprc("%autoawait curio")
