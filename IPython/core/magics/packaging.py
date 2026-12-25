@@ -172,7 +172,11 @@ class PackagingMagics(Magics):
 
     @line_magic
     def uv(self, line):
-        """Run the uv package manager within the current kernel.
+        """Run the uv package manager within the current kernel via ``python -m uv``.
+
+        Unlike ``%pip``, ``uv`` is typically installed outside the virtual environment
+        rather than inside it, so ``%uv`` requires the ``uv`` package to be installed
+        in the current Python environment (e.g., via ``uv add uv`` or ``uv pip install uv``).
 
         Usage:
           %uv pip install [pkgs]
