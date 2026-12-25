@@ -883,3 +883,24 @@ def test_history_trim_cli(tmp_path, subcommand, kept):
     with closing(sqlite3.connect(hist_file)) as con:
         rows = list(con.execute("SELECT source FROM history"))
     assert len(rows) == kept
+
+
+def test_saving_thread_flushes_cache_on_stop(hmmax2, tmp_path):
+    """Pending history cache must be flushed when the saving thread stops (#15495)."""
+    hist_file = tmp_path / "history.sqlite"
+    hm = HistoryManager(shell=get_ipython(), hist_file=hist_file)
+    try:
+        assert hm.save_thread is not None
+        _wait_for_thread_db(hm.save_thread)
+        hm.save_thread.save_flag.clear()
+        with hm.db_input_cache_lock:
+            hm.db_input_cache.append((1, "a = 1", "a = 1"))
+        hm.save_thread.save_flag.set()
+        HistoryManager._stop_thread()
+
+        assert hm.db_input_cache == []
+        with closing(sqlite3.connect(hist_file)) as con:
+            rows = con.execute("SELECT line, source FROM history").fetchall()
+        assert rows == [(1, "a = 1")]
+    finally:
+        hm.end_session()
