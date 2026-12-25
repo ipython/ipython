@@ -982,9 +982,20 @@ class TerminalInteractiveShell(InteractiveShell):
                     )
                 )
             else:
+                from asyncio import get_running_loop
+
+                try:
+                    get_running_loop()
+                except RuntimeError:
+                    in_thread = False
+                else:
+                    # A library may keep a loop running between prompts. GUI
+                    # input hooks still need to run on the main thread.
+                    in_thread = self._inputhook is None
                 text = self.pt_app.prompt(
                     default=default,
                     inputhook=self._inputhook,
+                    in_thread=in_thread,
                     **self._extra_prompt_options(),
                 )
 
