@@ -2011,19 +2011,23 @@ def test_dict_key_restrict_to_dicts():
                 completion.text for completion in c.completions(text, len(text))
             ]
 
-    completions = _()
-    assert completions == ["abc"]
+    with TemporaryWorkingDirectory():
+        open("a_file", "w", encoding="utf-8").close()
 
-    # check that it can be disabled in granular manner:
-    cfg = Config()
-    cfg.IPCompleter.suppress_competing_matchers = {
-        "IPCompleter.dict_key_matcher": False
-    }
-    c.update_config(cfg)
+        completions = _()
+        assert completions == ["abc"]
 
-    completions = _()
-    assert "abc" in completions
-    assert len(completions) > 1
+        # check that it can be disabled in granular manner:
+        cfg = Config()
+        cfg.IPCompleter.suppress_competing_matchers = {
+            "IPCompleter.dict_key_matcher": False
+        }
+        c.update_config(cfg)
+
+        completions = _()
+        assert "abc" in completions
+        assert "a_file" in completions
+        assert len(completions) > 1
 
 def test_matcher_suppression():
     @completion_matcher(identifier="a_matcher")
@@ -3036,3 +3040,28 @@ def test_trim_expr(code, expected):
 )
 def test_match_numeric_literal_for_dict_key(input, expected):
     assert _match_number_in_dict_key_prefix(input) == expected
+
+
+@pytest.mark.parametrize("use_jedi", [True, False])
+def test_no_magic_or_python_completions_in_strings(use_jedi):
+    ip = get_ipython()
+    c = ip.Completer
+    with TemporaryWorkingDirectory(), provisionalcompleter(), jedi_status(use_jedi):
+        open("time_data.txt", "w", encoding="utf-8").close()
+        for code in ["'t", 'open("t', "d = {'t", "%time open('t"]:
+            comps = list(c.completions(code, len(code)))
+            types = {comp.type for comp in comps}
+            texts = [comp.text for comp in comps]
+            assert "magic" not in types, f"Unexpected magic completions in {code!r}: {texts}"
+            assert "variable" not in types, f"Unexpected python completions in {code!r}: {texts}"
+            assert "param" not in types, f"Unexpected param completions in {code!r}: {texts}"
+            if code != "d = {'t":
+                assert "time_data.txt" in texts, f"Missing path completion in {code!r}: {texts}"
+
+
+def test_completer_without_shell_in_string():
+    completer_inst = completer.IPCompleter(namespace={"foo": 1})
+    with TemporaryWorkingDirectory(), provisionalcompleter():
+        open("time_data.txt", "w", encoding="utf-8").close()
+        assert completer_inst.all_completions("x = 't") == ["time_data.txt"]
+

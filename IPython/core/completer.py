@@ -2349,7 +2349,7 @@ class IPCompleter(Completer):
     def _extract_code(self, line: str) -> str:
         """Extract code from magics if any."""
 
-        if not line:
+        if not line or self.shell is None:
             return line
         maybe_magic, *rest = line.split(maxsplit=1)
         if not rest:
@@ -2400,6 +2400,10 @@ class IPCompleter(Completer):
     @context_matcher()
     def magic_matcher(self, context: CompletionContext) -> SimpleMatcherResult:
         """Match magics."""
+        if self.shell is None or self._is_completing_in_string(
+            context.text_until_cursor
+        ):
+            return {"completions": [], "suppress": False}
 
         # Get all shell magics now rather than statically, so magics loaded at
         # runtime show up too.
@@ -2943,6 +2947,8 @@ class IPCompleter(Completer):
         """Match attributes or global python names"""
         text = context.text_until_cursor
         text = self._extract_code(text)
+        if self._is_completing_in_string(text):
+            return SimpleMatcherResult(completions=[], suppress=False)
         in_cli_context = self._is_completing_in_cli_context(text)
         if in_cli_context:
             completion_type = self._CompletionContextType.GLOBAL
@@ -3047,6 +3053,8 @@ class IPCompleter(Completer):
     @context_matcher()
     def python_func_kw_matcher(self, context: CompletionContext) -> SimpleMatcherResult:
         """Match named parameters (kwargs) of the last open function."""
+        if self._is_completing_in_string(context.text_until_cursor):
+            return SimpleMatcherResult(completions=[], suppress=False)
         matches = self.python_func_kw_matches(context.token)
         return _convert_matcher_v1_result_to_v2_no_no(matches, type="param")
 
