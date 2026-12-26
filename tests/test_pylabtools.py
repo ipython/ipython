@@ -323,6 +323,23 @@ def test_no_gui_backends(backend):
     assert backend not in pt._deprecated_backend2gui
 
 
+@pytest.mark.parametrize("interactive", [True, False])
+def test_mpl_runner_keeps_rcparams(monkeypatch, interactive):
+    draw_if_interactive = pt.flag_calls(lambda: None)
+    monkeypatch.setattr(plt, "draw_if_interactive", draw_if_interactive)
+    monkeypatch.setattr(plt, "show", lambda: None)
+
+    def script(fname):
+        assert not matplotlib.is_interactive()
+        matplotlib.rcParams["lines.linewidth"] = 7
+
+    with matplotlib.rc_context():
+        matplotlib.interactive(interactive)
+        pt.mpl_runner(script)("script.py")
+        assert matplotlib.rcParams["lines.linewidth"] == 7
+        assert matplotlib.is_interactive() == interactive
+
+
 def test_figure_no_canvas():
     fig = Figure()
     fig.canvas = None
