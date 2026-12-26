@@ -1105,8 +1105,8 @@ def test_match_dict_keys():
     delims = " \t\n`!@#$^&*()=+[{]}\\|;:'\",<>?"
 
     def match(*args, **kwargs):
-        quote, offset, matches = match_dict_keys(*args, delims=delims, **kwargs)
-        return quote, offset, list(matches)
+        result = match_dict_keys(*args, delims=delims, **kwargs)
+        return result.closing_quote, result.token_offset, list(result.matches)
 
     keys = ["foo", b"far"]
     assert match(keys, "b'") == ("'", 2, ["far"])

@@ -205,6 +205,7 @@ from typing import (
     TYPE_CHECKING,
     TypeVar,
     Literal,
+    NamedTuple,
 )
 from collections.abc import Iterable, Iterator, Sequence, Sized
 
@@ -1526,13 +1527,21 @@ _INT_FORMATS = {
 }
 
 
+class _DictKeyMatches(NamedTuple):
+    """Dictionary key completions and the information needed to insert them."""
+
+    closing_quote: str
+    token_offset: int
+    matches: dict[str, _DictKeyState]
+
+
 def match_dict_keys(
     keys: list[str | bytes | tuple[str | bytes, ...]],
     prefix: str,
     delims: str,
     extra_prefix: tuple[str | bytes, ...] | None = None,
-) -> tuple[str, int, dict[str, _DictKeyState]]:
-    """Used by dict_key_matches, matching the prefix to a list of keys
+) -> _DictKeyMatches:
+    """Match a partially typed dictionary key against the available keys.
 
     Parameters
     ----------
@@ -1548,11 +1557,10 @@ def match_dict_keys(
 
     Returns
     -------
-    A tuple of three elements: ``quote``, ``token_start``, ``matched``, with
-    ``quote`` being the quote that need to be used to close current string.
-    ``token_start`` the position where the replacement should start occurring,
-    ``matches`` a dictionary of replacement/completion keys on keys and values
-        indicating whether the state.
+    _DictKeyMatches
+        A named tuple containing the closing quote (empty for unquoted keys),
+        the offset in ``prefix`` where replacement starts, and a mapping from
+        completion text to the possible positions of each key in a subscript.
     """
     prefix_tuple = extra_prefix if extra_prefix else ()
 
@@ -1608,7 +1616,9 @@ def match_dict_keys(
     filtered_keys = filtered_key_is_final.keys()
 
     if not prefix:
-        return "", 0, {repr(k): v for k, v in filtered_key_is_final.items()}
+        return _DictKeyMatches(
+            "", 0, {repr(k): v for k, v in filtered_key_is_final.items()}
+        )
 
     quote_match = re.search("(?:\"|')", prefix)
     is_user_prefix_numeric = False
@@ -1619,7 +1629,7 @@ def match_dict_keys(
         try:
             prefix_str = literal_eval(valid_prefix)
         except Exception:
-            return "", 0, {}
+            return _DictKeyMatches("", 0, {})
     else:
         # If it does not look like a string, let's assume
         # we are dealing with a number or variable.
@@ -1629,7 +1639,7 @@ def match_dict_keys(
         if number_match is None:
             # The alternative would be to assume that user forgort the quote
             # and if the substring matches, suggest adding it at the start.
-            return "", 0, {}
+            return _DictKeyMatches("", 0, {})
 
         prefix_str = number_match
         is_user_prefix_numeric = True
@@ -1684,7 +1694,7 @@ def match_dict_keys(
         match = "{}{}".format(token_prefix, rem_repr)
 
         matched[match] = filtered_key_is_final[key]
-    return quote, token_start, matched
+    return _DictKeyMatches(quote, token_start, matched)
 
 
 def cursor_to_position(text:str, line:int, column:int)->int:
@@ -3230,10 +3240,10 @@ class IPCompleter(Completer):
             ),
         )
 
-        closing_quote, token_offset, matches = match_dict_keys(
+        key_matches = match_dict_keys(
             keys, key_prefix, self.splitter.delims, extra_prefix=tuple_prefix
         )
-        if not matches:
+        if not key_matches.matches:
             return []
 
         # get the cursor position of
@@ -3243,7 +3253,7 @@ class IPCompleter(Completer):
         text_start = len(self.text_until_cursor) - len(text)
         if key_prefix:
             key_start = match.start(3)
-            completion_start = key_start + token_offset
+            completion_start = key_start + key_matches.token_offset
         else:
             key_start = completion_start = match.end()
 
@@ -3261,6 +3271,7 @@ class IPCompleter(Completer):
 
         continuation = self.line_buffer[len(self.text_until_cursor) :].strip()
 
+        closing_quote = key_matches.closing_quote
         if continuation.startswith(closing_quote):
             # do not close if already closed, e.g. `d['a<tab>'`
             continuation = continuation[len(closing_quote) :]
@@ -3285,13 +3296,13 @@ class IPCompleter(Completer):
 
         # fast path if closing quote should be appended but not suffix is allowed
         if not can_close_quote and not can_close_bracket and closing_quote:
-            return [leading + k for k in matches]
+            return [leading + k for k in key_matches.matches]
 
         results = []
 
         end_of_tuple_or_item = _DictKeyState.END_OF_TUPLE | _DictKeyState.END_OF_ITEM
 
-        for k, state_flag in matches.items():
+        for k, state_flag in key_matches.matches.items():
             result = leading + k
             if can_close_quote and closing_quote:
                 result += closing_quote
