@@ -12,6 +12,10 @@ jobs:
   upload_anaconda:
     name: Upload to Anaconda
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # Lets the upload proxy verify which workflow is uploading
+      id-token: write
     # The artifacts cannot be uploaded on PRs, also disable scheduled CI runs on forks
     if: github.event_name != 'pull_request' && (github.event_name != 'schedule' || github.repository_owner == 'ipython')
 
@@ -20,14 +24,14 @@ jobs:
         with:
           persist-credentials: false
       - name: Set up Python
-        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: "3.14"
           cache: pip
           cache-dependency-path: |
             pyproject.toml
       - name: Install uv
-        uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       - name: Try building with Python build
         if: runner.os != 'Windows'  # setup.py does not support sdist on Windows
         run: |
@@ -35,7 +39,7 @@ jobs:
           python -m build
 
       - name: Upload wheel
-        uses: scientific-python/upload-nightly-action@1a97ddfaddedd815698cafe2c0c3463fd43f9095 # main
+        uses: scientific-python/upload-nightly-action@954100217d629ac11ad3e344e7dfe6488395e72c # main
         with:
           artifacts_path: dist
-          anaconda_nightly_upload_token: ${{secrets.UPLOAD_TOKEN}}
+          use_trusted_publishing: true

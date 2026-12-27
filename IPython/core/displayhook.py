@@ -136,7 +136,7 @@ class DisplayHook(Configurable):
         In the default implementation the format data is a :class:`dict` of
         key value pair where the keys are valid MIME types and the values
         are JSON'able data structure containing the raw data for that MIME
-        type. It is up to frontends to determine pick a MIME to to use and
+        type. It is up to frontends to determine pick a MIME to use and
         display that data in an appropriate manner.
 
         This method only computes the format data for the object and should
@@ -221,8 +221,13 @@ class DisplayHook(Configurable):
             for unders in ['_'*i for i in range(1,4)]:
                 if unders not in self.shell.user_ns:
                     continue
-                if getattr(self, unders) is not self.shell.user_ns.get(unders):
-                    update_unders = False
+                user_value = self.shell.user_ns[unders]
+                if unders in self.shell.user_ns_hidden:
+                    if self.shell.user_ns_hidden[unders] is user_value:
+                        continue
+                elif getattr(self, unders) is user_value:
+                    continue
+                update_unders = False
 
             self.___ = self.__
             self.__ = self._
