@@ -81,7 +81,7 @@ class FakeShell:
                 silent=False,
                 shell_futures=False,
                 cell_id=None,
-                cell_meta=None
+                cell_meta=None,
             ),
         )
         exec(code, self.user_ns)
@@ -198,9 +198,7 @@ def test_reload_enums(autoreload_fixture):
                         """
         ),
     )
-    with tt.AssertNotPrints(
-        ("[autoreload of %s failed:" % mod_name), channel="stderr"
-    ):
+    with tt.AssertNotPrints(("[autoreload of %s failed:" % mod_name), channel="stderr"):
         autoreload_fixture.shell.run_code("pass")  # trigger another reload
 
 
@@ -333,9 +331,7 @@ def test_comparing_numpy_structures(autoreload_fixture):
         ),
     )
 
-    with tt.AssertNotPrints(
-        ("[autoreload of %s failed:" % mod_name), channel="stderr"
-    ):
+    with tt.AssertNotPrints(("[autoreload of %s failed:" % mod_name), channel="stderr"):
         autoreload_fixture.shell.run_code("pass")  # trigger another reload
 
 
@@ -414,7 +410,9 @@ def test_autoload_newly_added_objects(autoreload_fixture):
             return 'ext'
     ext_int = 2
     """
-    new_mod_name, new_mod_fn = autoreload_fixture.new_module(textwrap.dedent(new_mod_code))
+    new_mod_name, new_mod_fn = autoreload_fixture.new_module(
+        textwrap.dedent(new_mod_code)
+    )
     current_mod_code = f"""
     from {new_mod_name} import *
     """
@@ -604,7 +602,9 @@ def test_verbose_names(autoreload_fixture):
 def test_aimport_parsing(autoreload_fixture):
     # Modules can be included or excluded all in one line.
     module_reloader = autoreload_fixture.shell.auto_magics._reloader
-    autoreload_fixture.shell.magic_aimport("os")  # import and mark `os` for auto-reload.
+    autoreload_fixture.shell.magic_aimport(
+        "os"
+    )  # import and mark `os` for auto-reload.
     assert module_reloader.modules["os"] is True
     assert "os" not in module_reloader.skip_modules.keys()
 
@@ -629,6 +629,7 @@ def test_aimport_as(autoreload_fixture):
     assert "o" in autoreload_fixture.shell.ns
     assert "os" not in autoreload_fixture.shell.ns
     import os
+
     assert autoreload_fixture.shell.ns["o"] is os
 
 
@@ -676,9 +677,9 @@ def test_autoreload_output(autoreload_fixture):
     try:
         autoreload_fixture.shell.run_code("pass")
         records = list(handler.buffer)
-        assert any(
-            f"Reloading '{mod_name}'." in r.getMessage() for r in records
-        ), f"Expected reload log message, got: {[r.getMessage() for r in records]}"
+        assert any(f"Reloading '{mod_name}'." in r.getMessage() for r in records), (
+            f"Expected reload log message, got: {[r.getMessage() for r in records]}"
+        )
     finally:
         logger.removeHandler(handler)
 
@@ -689,9 +690,9 @@ def test_autoreload_output(autoreload_fixture):
     try:
         autoreload_fixture.shell.run_code("pass")
         records2 = list(handler2.buffer)
-        assert any(
-            f"Reloading '{mod_name}'." in r.getMessage() for r in records2
-        ), f"Expected reload log message, got: {[r.getMessage() for r in records2]}"
+        assert any(f"Reloading '{mod_name}'." in r.getMessage() for r in records2), (
+            f"Expected reload log message, got: {[r.getMessage() for r in records2]}"
+        )
     finally:
         logger.removeHandler(handler2)
 
@@ -788,13 +789,9 @@ a syntax error
 """,
     )
 
-    with tt.AssertPrints(
-        ("[autoreload of %s failed:" % mod_name), channel="stderr"
-    ):
+    with tt.AssertPrints(("[autoreload of %s failed:" % mod_name), channel="stderr"):
         autoreload_fixture.shell.run_code("pass")  # trigger reload
-    with tt.AssertNotPrints(
-        ("[autoreload of %s failed:" % mod_name), channel="stderr"
-    ):
+    with tt.AssertNotPrints(("[autoreload of %s failed:" % mod_name), channel="stderr"):
         autoreload_fixture.shell.run_code("pass")  # trigger another reload
     check_module_contents()
 
@@ -1087,7 +1084,9 @@ def test_import_from_tracker_integration(autoreload_fixture):
     # Second import: from mod_name import bar (should override the alias)
     # The module is already in sys.modules, so this should work with our validation
     autoreload_fixture.shell.run_code(f"from {mod_name} import bar")
-    assert autoreload_fixture.shell.user_ns["bar"] == "original_bar"  # Should now be the real bar
+    assert (
+        autoreload_fixture.shell.user_ns["bar"] == "original_bar"
+    )  # Should now be the real bar
 
     # Modify the module
     autoreload_fixture.write_file(
@@ -1172,13 +1171,9 @@ def test_import_from_tracker_unloaded_module(autoreload_fixture):
     assert fake_mod_name in tracker.imports_froms
     assert fake_mod_name in tracker.symbol_map
     assert "another_attr" in tracker.imports_froms[fake_mod_name]
-    assert (
-        "some_attr" not in tracker.imports_froms[fake_mod_name]
-    )  # Should be replaced
+    assert "some_attr" not in tracker.imports_froms[fake_mod_name]  # Should be replaced
     assert tracker.symbol_map[fake_mod_name]["another_attr"] == ["some_name"]
-    assert (
-        "some_attr" not in tracker.symbol_map[fake_mod_name]
-    )  # Should be replaced
+    assert "some_attr" not in tracker.symbol_map[fake_mod_name]  # Should be replaced
 
 
 def test_import_from_tracker_multiple_resolved_names(autoreload_fixture):
@@ -1262,11 +1257,8 @@ def test_reload_class_with_uncomparable_attribute(autoreload_fixture):
         """,
     )
 
-    with tt.AssertNotPrints(
-        f"[autoreload of {mod_name} failed:", channel="stderr"
-    ):
+    with tt.AssertNotPrints(f"[autoreload of {mod_name} failed:", channel="stderr"):
         autoreload_fixture.shell.run_code("pass")
 
     assert autoreload_fixture.shell.user_ns["m"].version() == 2
     assert autoreload_fixture.shell.user_ns["Model"].marker.value == "v2"
-
