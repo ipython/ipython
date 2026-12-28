@@ -1203,3 +1203,134 @@ def test_import_from_tracker_multiple_resolved_names(autoreload_fixture):
     # Both resolved names should be tracked for the same original name
     assert "foo" in tracker.imports_froms[fake_mod_name]
     assert set(tracker.symbol_map[fake_mod_name]["foo"]) == {"bar", "foo"}
+
+
+@pytest.mark.parametrize("mode", ["2", "2-", "3"])
+def test_autoreload_alias_reassignment_does_not_overwrite_original(
+    autoreload_fixture, mode
+):
+    """Reassigning an alias to another function/class must not mutate the original object."""
+    autoreload_fixture.shell.magic_autoreload(mode)
+    mod_name, mod_fn = autoreload_fixture.new_module(
+        """
+        def foo():
+            return "foo"
+
+        def bar():
+            return "bar"
+
+        f = foo
+
+        class Foo:
+            def who(self):
+                return "Foo"
+
+        class Bar:
+            def who(self):
+                return "Bar"
+
+        C = Foo
+
+        class Container:
+            def m_foo(self):
+                return "m_foo"
+
+            def m_bar(self):
+                return "m_bar"
+
+            m = m_foo
+        """
+    )
+
+    autoreload_fixture.shell.run_code(
+        f"import {mod_name} as mod; from {mod_name} import f, foo, C, Foo, Container"
+    )
+    autoreload_fixture.shell.run_code("inst = Foo(); container = Container()")
+    assert autoreload_fixture.shell.user_ns["foo"]() == "foo"
+    assert autoreload_fixture.shell.user_ns["f"]() == "foo"
+    assert autoreload_fixture.shell.user_ns["inst"].who() == "Foo"
+    assert autoreload_fixture.shell.user_ns["container"].m_foo() == "m_foo"
+    assert autoreload_fixture.shell.user_ns["container"].m() == "m_foo"
+
+    # Reassign aliases f = bar, C = Bar, Container.m = m_bar without changing foo/Foo/m_foo
+    autoreload_fixture.write_file(
+        mod_fn,
+        """
+        def foo():
+            return "foo"
+
+        def bar():
+            return "bar"
+
+        f = bar
+
+        class Foo:
+            def who(self):
+                return "Foo"
+
+        class Bar:
+            def who(self):
+                return "Bar"
+
+        C = Bar
+
+        class Container:
+            def m_foo(self):
+                return "m_foo"
+
+            def m_bar(self):
+                return "m_bar"
+
+            m = m_bar
+        """,
+    )
+    autoreload_fixture.shell.run_code("pass")
+
+    # Original objects must not have been overwritten
+    assert autoreload_fixture.shell.user_ns["foo"]() == "foo"
+    assert autoreload_fixture.shell.user_ns["mod"].foo() == "foo"
+    assert autoreload_fixture.shell.user_ns["mod"].f() == "bar"
+    assert autoreload_fixture.shell.user_ns["Foo"]().who() == "Foo"
+    assert autoreload_fixture.shell.user_ns["inst"].who() == "Foo"
+    assert autoreload_fixture.shell.user_ns["container"].m_foo() == "m_foo"
+    assert autoreload_fixture.shell.user_ns["container"].m() == "m_bar"
+
+    # Subsequent edits to the original function still reload
+    autoreload_fixture.write_file(
+        mod_fn,
+        """
+        def foo():
+            return "foo_v2"
+
+        def bar():
+            return "bar"
+
+        f = bar
+
+        class Foo:
+            def who(self):
+                return "Foo"
+
+        class Bar:
+            def who(self):
+                return "Bar"
+
+        C = Bar
+
+        class Container:
+            def m_foo(self):
+                return "m_foo"
+
+            def m_bar(self):
+                return "m_bar"
+
+            m = m_bar
+        """,
+    )
+    autoreload_fixture.shell.run_code("pass")
+
+    assert autoreload_fixture.shell.user_ns["mod"].foo() == "foo_v2"
+    assert autoreload_fixture.shell.user_ns["mod"].f() == "bar"
+    if mode in ("2-", "3"):
+        assert autoreload_fixture.shell.user_ns["foo"]() == "foo_v2"
+
