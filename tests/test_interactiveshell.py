@@ -93,6 +93,17 @@ def test_stream_scales_linearly(capsys) -> None:
     )
 
 
+def test_missing_builtin_help(monkeypatch):
+    import builtins
+    import pydoc
+
+    monkeypatch.delattr(builtins, "help", raising=False)
+    monkeypatch.setattr(ip, "user_ns", {})
+    monkeypatch.setattr(ip, "user_ns_hidden", {})
+    ip.init_user_ns()
+    assert ip.user_ns["help"] is pydoc.help
+
+
 def test_naked_string_cells():
     """Test that cells with only naked strings are fully executed"""
     # Use store_history=True so that quiet() checks this cell (not a previous
