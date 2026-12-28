@@ -128,6 +128,7 @@ Some of the known remaining caveats are:
 
 - Reloading a module, or importing the same module by a different name, creates new Enums. These may look the same, but are not.
 """
+
 from __future__ import annotations
 
 from IPython.core import magic_arguments
@@ -434,15 +435,32 @@ def isinstance2(a, b, typ):
     return isinstance(a, typ) and isinstance(b, typ)
 
 
+def _same_object_definition(a, b):
+    return getattr(a, "__module__", None) == getattr(b, "__module__", None) and (
+        getattr(a, "__qualname__", None) == getattr(b, "__qualname__", None)
+    )
+
+
 UPDATE_RULES = [
-    (lambda a, b: isinstance2(a, b, type), update_class),
-    (lambda a, b: isinstance2(a, b, types.FunctionType), update_function),
+    (
+        lambda a, b: isinstance2(a, b, type) and _same_object_definition(a, b),
+        update_class,
+    ),
+    (
+        lambda a, b: (
+            isinstance2(a, b, types.FunctionType) and _same_object_definition(a, b)
+        ),
+        update_function,
+    ),
     (lambda a, b: isinstance2(a, b, property), update_property),
 ]
 UPDATE_RULES.extend(
     [
         (
-            lambda a, b: isinstance2(a, b, types.MethodType),
+            lambda a, b: (
+                isinstance2(a, b, types.MethodType)
+                and _same_object_definition(a.__func__, b.__func__)
+            ),
             lambda a, b: update_function(a.__func__, b.__func__),
         ),
     ]
