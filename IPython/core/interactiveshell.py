@@ -1473,6 +1473,11 @@ class InteractiveShell(SingletonConfigurable):
         ns['exit'] = self.exiter
         ns['quit'] = self.exiter
         ns["open"] = _modified_open
+        # Frozen applications may omit the help builtin normally set by site.
+        if not hasattr(builtin_mod, "help") and "help" not in self.user_ns:
+            import pydoc
+
+            ns["help"] = pydoc.help
 
         # Sync what we've added so far to user_ns_hidden so these aren't seen
         # by %who
