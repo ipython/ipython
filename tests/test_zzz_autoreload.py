@@ -1203,3 +1203,70 @@ def test_import_from_tracker_multiple_resolved_names(autoreload_fixture):
     # Both resolved names should be tracked for the same original name
     assert "foo" in tracker.imports_froms[fake_mod_name]
     assert set(tracker.symbol_map[fake_mod_name]["foo"]) == {"bar", "foo"}
+
+
+def test_reload_class_with_uncomparable_attribute(autoreload_fixture):
+    """update_class should not fail or drop attributes whose __eq__ raises."""
+    autoreload_fixture.shell.magic_autoreload("3")
+
+    base_mod_name, _ = autoreload_fixture.new_module(
+        """
+        class BrokenEqError(TypeError):
+            pass
+
+        class UncomparableObj:
+            def __eq__(self, other):
+                raise BrokenEqError("cannot compare")
+
+        class AttrErrEqObj:
+            def __init__(self, value):
+                self.value = value
+
+            def __eq__(self, other):
+                raise AttributeError("broken eq")
+
+        class ImportedBase:
+            validator = UncomparableObj()
+        """
+    )
+
+    mod_name, mod_fn = autoreload_fixture.new_module(
+        f"""
+        from {base_mod_name} import ImportedBase, UncomparableObj, AttrErrEqObj
+
+        class Model(ImportedBase):
+            validator = UncomparableObj()
+            marker = AttrErrEqObj("v1")
+
+            def version(self):
+                return 1
+        """
+    )
+
+    autoreload_fixture.shell.run_code(f"from {mod_name} import Model")
+    autoreload_fixture.shell.run_code("m = Model()")
+    assert autoreload_fixture.shell.user_ns["m"].version() == 1
+    assert autoreload_fixture.shell.user_ns["Model"].marker.value == "v1"
+
+    autoreload_fixture.write_file(
+        mod_fn,
+        f"""
+        from {base_mod_name} import ImportedBase, UncomparableObj, AttrErrEqObj
+
+        class Model(ImportedBase):
+            validator = UncomparableObj()
+            marker = AttrErrEqObj("v2")
+
+            def version(self):
+                return 2
+        """,
+    )
+
+    with tt.AssertNotPrints(
+        f"[autoreload of {mod_name} failed:", channel="stderr"
+    ):
+        autoreload_fixture.shell.run_code("pass")
+
+    assert autoreload_fixture.shell.user_ns["m"].version() == 2
+    assert autoreload_fixture.shell.user_ns["Model"].marker.value == "v2"
+
