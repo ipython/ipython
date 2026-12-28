@@ -128,6 +128,7 @@ Some of the known remaining caveats are:
 
 - Reloading a module, or importing the same module by a different name, creates new Enums. These may look the same, but are not.
 """
+
 from __future__ import annotations
 
 from IPython.core import magic_arguments
@@ -388,10 +389,6 @@ def update_class(old, new):
         old_obj = getattr(old, key)
         try:
             new_obj = getattr(new, key)
-            # explicitly checking that comparison returns True to handle
-            # cases where `==` doesn't return a boolean.
-            if (old_obj == new_obj) is True:
-                continue
         except AttributeError:
             # obsolete attribute: remove it
             try:
@@ -399,9 +396,18 @@ def update_class(old, new):
             except (AttributeError, TypeError):
                 pass
             continue
-        except ValueError:
-            # can't compare nested structures containing
-            # numpy arrays using `==`
+
+        if old_obj is new_obj:
+            continue
+
+        try:
+            # explicitly checking that comparison returns True to handle
+            # cases where `==` doesn't return a boolean.
+            if (old_obj == new_obj) is True:
+                continue
+        except Exception:
+            # can't compare structures like numpy arrays or pydantic
+            # mock validators using `==`
             pass
 
         if update_generic(old_obj, new_obj):
