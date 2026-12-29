@@ -68,6 +68,26 @@ Should behave as expected in the IPython REPL::
     }
 
 
+Using top-level ``await`` in a Python file
+------------------------------------------
+
+Suppose ``example.py`` contains the following code:
+
+.. code-block:: python
+
+    import asyncio
+    await asyncio.sleep(0)
+    print("done")
+
+Even with autoawait enabled, ``%run example.py`` raises
+``SyntaxError: 'await' outside function`` because :magic:`%run` executes a
+``.py`` file as a Python script. To run the code interactively, enter
+``%load example.py``. This copies the file's contents into the next input
+prompt. Review the code and execute that input to see ``done``.
+
+Configuring autoawait
+---------------------
+
 You can use the ``c.InteractiveShell.autoawait`` configuration option and set it
 to :py:data:`False` to deactivate automatic wrapping of asynchronous code. You can
 also use the :magic:`%autoawait` magic to toggle the behavior at runtime::
