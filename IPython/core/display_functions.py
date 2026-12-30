@@ -188,6 +188,7 @@ def display(
     other, rich representations including:
 
       - HTML
+      - Markdown
       - JSON
       - PNG
       - JPEG
@@ -203,6 +204,7 @@ def display(
     values they must return:
 
       - `_repr_html_`: return raw HTML as a string, or a tuple (see below).
+      - `_repr_markdown_`: return Markdown as a string, or a tuple (see below).
       - `_repr_json_`: return a JSONable dict, or a tuple (see below).
       - `_repr_jpeg_`: return raw JPEG data, or a tuple (see below).
       - `_repr_png_`: return raw PNG data, or a tuple (see below).
